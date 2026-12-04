@@ -420,7 +420,7 @@ pub fn merge_configs(module_id: &str) -> Result<HashMap<String, String>> {
 
 /// 获取所有模块的配置（供遍历使用）
 /// 一次性加载全部配置，尽量减少 I/O 开销
-pub fn load_all_module_configs() -> Result<HashMap<String, HashMap<String, String>>> {
+pub fn get_all_module_configs() -> Result<HashMap<String, HashMap<String, String>>> {
     let config_root = Path::new(defs::MODULE_CONFIG_DIR);
 
     if !config_root.exists() {
