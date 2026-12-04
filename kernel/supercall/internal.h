@@ -15,6 +15,8 @@
 bool only_manager(void);
 /* 仅允许 uid 0 调用，见 perm.c */
 bool only_root(void);
+/* 需要 avc LOAD_POLICY 权限，见 perm.c */
+bool require_load_policy_perm(void);
 /* root 或 Manager 均可调用，见 perm.c */
 bool manager_or_root(void);
 /* 无条件放行，见 perm.c */

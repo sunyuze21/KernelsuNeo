@@ -13,6 +13,7 @@ mod android {
     use crate::defs::BINARY_DIR;
     use crate::utils::ensure_binary;
     use const_format::concatcp;
+    use std::path::Path;
 
     /// 解压后的 resetprop 路径；它是指向 ksud 的软链接。
     pub const RESETPROP_PATH: &str = concatcp!(BINARY_DIR, "resetprop");
@@ -32,9 +33,16 @@ mod android {
                 // 不解压内部可执行文件和内核模块
                 continue;
             }
+            let path = format!("{BINARY_DIR}{file}");
+            // Asset::get() inflates the embedded file on every call (rust-embed
+            // "compression"). Skip it when the binary is already there: this runs
+            // at every boot in post-fs-data, before any module script.
+            if ignore_if_exist && Path::new(&path).exists() {
+                continue;
+            }
             let asset =
                 Asset::get(&file).ok_or_else(|| anyhow::anyhow!("asset not found: {file}"))?;
-            ensure_binary(format!("{BINARY_DIR}{file}"), &asset.data, ignore_if_exist)?;
+            ensure_binary(path, &asset.data, ignore_if_exist)?;
         }
 
         // 创建 resetprop -> ksud 符号链接（resetprop 现已内置于 ksud）

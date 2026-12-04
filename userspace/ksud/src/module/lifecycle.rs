@@ -202,6 +202,8 @@ pub fn enable_module(id: &str) -> Result<()> {
 ///
 /// 与 `enable_module` 不同，这里不校验 id 格式；调用方应保证传入可信的模块 id。
 pub fn disable_module(id: &str) -> Result<()> {
+    validate_module_id(id)?;
+
     let module_path = Path::new(defs::MODULE_DIR).join(id);
     ensure!(module_path.exists(), "Module {id} not found");
 

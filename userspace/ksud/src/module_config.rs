@@ -374,6 +374,8 @@ pub fn delete_config_value(module_id: &str, key: &str, config_type: ConfigType) 
 
 /// 清空所有配置值
 pub fn clear_config(module_id: &str, config_type: ConfigType) -> Result<()> {
+    crate::module::validate_module_id(module_id)?;
+
     let config_path = config_path(module_id, config_type);
 
     // 文件本来就不存在时，正是期望的最终状态，因此不算错误。

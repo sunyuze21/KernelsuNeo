@@ -92,6 +92,9 @@ pub fn run_lkm_load(package_name: &str, kmi: Option<String>, allow_shell: bool) 
     // 会因 SELinux 的 fsec->sid 仍是 u:r:su:s0 而非 u:r:ksu:s0 而被拦截。
     utils::reset_std()?;
 
+    // Late-load 会继承调用者的挂载命名空间，这里切换到 init 的命名空间。
+    utils::switch_mnt_ns(1).context("Failed to switch to init mount namespace")?;
+
     // 脚本会按固定权限（0644/0755）创建文件，继承来的严格 umask 会悄悄破坏这些权限。
     utils::umask(0);
 
