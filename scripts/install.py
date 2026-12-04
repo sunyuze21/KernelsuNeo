@@ -112,6 +112,30 @@ def device_kmi(kernel_release: str) -> str:
     return f"android{android.group(1)}-{version.group(1)}"
 
 
+def launch_manager(adb: list[str], package: str) -> None:
+    """用 am start 启动 Manager。
+
+    不要用 monkey：monkey 为了执行旋转测试会把系统的自动旋转重新打开，
+    即使设备原本锁定了方向，也会在安装后变成可旋转。
+    """
+    resolved = adb_shell(
+        adb,
+        "cmd",
+        "package",
+        "resolve-activity",
+        "--brief",
+        "-c",
+        "android.intent.category.LAUNCHER",
+        package,
+    )
+    lines = [line.strip() for line in resolved.splitlines() if line.strip()]
+    component = lines[-1] if lines else ""
+    if "/" not in component:
+        # 旧系统没有 cmd package 时回退到 Manager 固定的入口 Activity。
+        component = f"{package}/me.weishu.kernelsu.ui.MainActivity"
+    run([*adb, "shell", "am", "start", "-n", component], capture=True)
+
+
 def main(argv: list[str]) -> int:
     args = parse_args(argv)
 
@@ -253,19 +277,7 @@ def main(argv: list[str]) -> int:
         print("or loaded through the manager's LKM installation flow if available.")
 
     if not args.no_launch:
-        run(
-            [
-                *adb,
-                "shell",
-                "monkey",
-                "-p",
-                args.package,
-                "-c",
-                "android.intent.category.LAUNCHER",
-                "1",
-            ],
-            capture=True,
-        )
+        launch_manager(adb, args.package)
 
     print()
     print("Done.")
