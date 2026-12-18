@@ -123,6 +123,12 @@ enum Commands {
         command: Feature,
     },
 
+    /// 管理 Hook 动态模块
+    Hook {
+        #[command(subcommand)]
+        command: Hook,
+    },
+
     /// 修补 boot 或 init_boot 镜像以应用 KernelSU
     BootPatch(BootPatchArgs),
 
@@ -460,6 +466,33 @@ enum Profile {
     ListTemplates,
 }
 
+/// Hook 动态模块管理子命令。
+#[derive(clap::Subcommand, Debug)]
+enum Hook {
+    /// 列出启用与禁用的 Hook 模块（JSON）
+    List,
+    /// 启用 Hook 模块（移动到 hooks 目录）
+    Enable {
+        /// Hook 模块文件名
+        name: String,
+    },
+    /// 禁用 Hook 模块（移动到 hooks_disabled 目录）
+    Disable {
+        /// Hook 模块文件名
+        name: String,
+    },
+    /// 删除 Hook 模块
+    Remove {
+        /// Hook 模块文件名
+        name: String,
+    },
+    /// 安装 Hook 模块到启用目录
+    Install {
+        /// 动态库文件路径
+        path: String,
+    },
+}
+
 /// 内核特性开关子命令；id 支持名称或线上数值，二者都对应固定契约。
 #[derive(clap::Subcommand, Debug)]
 enum Feature {
@@ -673,6 +706,14 @@ pub fn run() -> Result<()> {
             Feature::Check { id } => crate::feature::check_feature(&id),
             Feature::Load => crate::feature::load_config_and_apply(),
             Feature::Save => crate::feature::save_config(),
+        },
+
+        Commands::Hook { command } => match command {
+            Hook::List => crate::hooks::list_hooks(),
+            Hook::Enable { name } => crate::hooks::enable_hook(&name),
+            Hook::Disable { name } => crate::hooks::disable_hook(&name),
+            Hook::Remove { name } => crate::hooks::remove_hook(&name),
+            Hook::Install { path } => crate::hooks::install_hook(&path),
         },
 
         Commands::Debug { command } => run_debug_command(command),

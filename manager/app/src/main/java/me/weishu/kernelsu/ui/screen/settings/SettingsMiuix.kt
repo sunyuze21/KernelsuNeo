@@ -141,6 +141,11 @@ fun SettingPagerMiuix(
                                 summary = stringResource(id = R.string.settings_profile_template_summary),
                                 onClick = actions.onOpenProfileTemplate
                             )
+                            ArrowPreference(
+                                title = stringResource(id = R.string.settings_hook_modules),
+                                summary = stringResource(id = R.string.settings_hook_modules_summary),
+                                onClick = actions.onOpenHooks
+                            )
                         }
                     }
 

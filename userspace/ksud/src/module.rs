@@ -30,6 +30,7 @@ use std::{
 use zip_extensions::inflate::zip_extract::zip_extract_file_to_memory;
 
 use crate::defs::{MODULE_DIR, MODULE_UPDATE_DIR, UPDATE_FILE_NAME};
+use crate::hooks;
 use crate::module::ModuleType::{Active, All};
 use crate::module_integrity_check::{INTEGRITY_CHECK_PATH, module_integrity_check};
 use std::os::unix::{prelude::PermissionsExt, process::CommandExt};
@@ -650,6 +651,9 @@ pub fn regenerate_preinit() -> Result<()> {
 }
 
 pub fn handle_updated_modules() -> Result<()> {
+    let mut hook_data = 0_u8;
+    hooks::invoke_before("before_handle_updated_modules", &mut hook_data)?;
+
     let modules_root = Path::new(MODULE_DIR);
     foreach_module(ModuleType::Updated, |updated_module| {
         if !updated_module.is_dir() {
@@ -681,6 +685,8 @@ pub fn handle_updated_modules() -> Result<()> {
         }
         Ok(())
     })?;
+
+    hooks::notify_after("after_handle_updated_modules", &mut hook_data);
     Ok(())
 }
 
@@ -848,6 +854,8 @@ pub fn install_module(zip: &str) -> Result<()> {
         "Module installation is disabled in safe mode"
     );
 
+    hooks::invoke_before_install(zip)?;
+
     // 模块签名校验需要显式开启；未开启时保持上游的安装流程。
     if Path::new(INTEGRITY_CHECK_PATH).exists() {
         println!("- Verifying module signature");
@@ -865,6 +873,7 @@ pub fn install_module(zip: &str) -> Result<()> {
     {
         println!("! preinit will not take effect: {state} {message}");
     }
+    hooks::notify_after_install(zip, &module_id);
     Ok(())
 }
 
@@ -873,6 +882,8 @@ pub fn undo_uninstall_module(id: &str) -> Result<()> {
 
     let module_path = Path::new(defs::MODULE_DIR).join(id);
     ensure!(module_path.exists(), "Module {id} not found");
+
+    hooks::invoke_before_module("before_undo_uninstall_module", id)?;
 
     // Remove the remove mark
     let remove_file = module_path.join(defs::REMOVE_FILE_NAME);
@@ -886,6 +897,7 @@ pub fn undo_uninstall_module(id: &str) -> Result<()> {
         warn!("regenerate preinit failed: {e:#}");
     }
 
+    hooks::notify_after_module("after_undo_uninstall_module", id);
     Ok(())
 }
 
@@ -894,6 +906,8 @@ pub fn uninstall_module(id: &str) -> Result<()> {
 
     let module_path = Path::new(defs::MODULE_DIR).join(id);
     ensure!(module_path.exists(), "Module {id} not found");
+
+    hooks::invoke_before_module("before_uninstall_module", id)?;
 
     // Mark for removal
     let remove_file = module_path.join(defs::REMOVE_FILE_NAME);
@@ -905,6 +919,7 @@ pub fn uninstall_module(id: &str) -> Result<()> {
         warn!("regenerate preinit failed: {e:#}");
     }
 
+    hooks::notify_after_module("after_uninstall_module", id);
     Ok(())
 }
 
@@ -912,8 +927,14 @@ pub fn run_action(id: &str) -> Result<()> {
     validate_module_id(id)?;
     ksucalls::ensure_uapi_version_matched()?;
 
+    hooks::invoke_before_module("before_run_module_action", id)?;
+
     let action_script_path = format!("/data/adb/modules/{id}/action.sh");
-    exec_script(&action_script_path, ScriptWait::Forever)
+    let result = exec_script(&action_script_path, ScriptWait::Forever);
+    if result.is_ok() {
+        hooks::notify_after_module("after_run_module_action", id);
+    }
+    result
 }
 
 pub fn enable_module(id: &str) -> Result<()> {
@@ -921,6 +942,8 @@ pub fn enable_module(id: &str) -> Result<()> {
 
     let module_path = Path::new(defs::MODULE_DIR).join(id);
     ensure!(module_path.exists(), "Module {id} not found");
+
+    hooks::invoke_before_module("before_enable_module", id)?;
 
     let disable_path = module_path.join(defs::DISABLE_FILE_NAME);
     if disable_path.exists() {
@@ -934,6 +957,7 @@ pub fn enable_module(id: &str) -> Result<()> {
         warn!("regenerate preinit failed: {e:#}");
     }
 
+    hooks::notify_after_module("after_enable_module", id);
     Ok(())
 }
 
@@ -942,6 +966,8 @@ pub fn disable_module(id: &str) -> Result<()> {
 
     let module_path = Path::new(defs::MODULE_DIR).join(id);
     ensure!(module_path.exists(), "Module {id} not found");
+
+    hooks::invoke_before_module("before_disable_module", id)?;
 
     let disable_path = module_path.join(defs::DISABLE_FILE_NAME);
     ensure_file_exists(disable_path)?;
@@ -952,6 +978,7 @@ pub fn disable_module(id: &str) -> Result<()> {
         warn!("regenerate preinit failed: {e:#}");
     }
 
+    hooks::notify_after_module("after_disable_module", id);
     Ok(())
 }
 

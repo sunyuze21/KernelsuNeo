@@ -38,6 +38,11 @@ mod android {
     // 共享库（目前是 adb root 辅助库）。
     /// 运行时共享库目录，目前存放 adb root 辅助库。
     pub const LIBRARY_DIR: &str = concatcp!(WORKING_DIR, "lib/");
+    /// 启用状态的 Hook 动态库目录。
+    pub const HOOK_DIR: &str = concatcp!(WORKING_DIR, "hooks/");
+    /// 禁用状态的 Hook 动态库目录。
+    pub const HOOK_DISABLED_DIR: &str = concatcp!(WORKING_DIR, "hooks_disabled/");
+
     /// 启动日志与运行日志目录。
     pub const LOG_DIR: &str = concatcp!(WORKING_DIR, "log/");
     // 防止启动多个 sulogd 实例的锁文件。

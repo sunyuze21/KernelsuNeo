@@ -165,6 +165,33 @@ fun getModuleCount(): Int {
     }.getOrElse { return 0 }
 }
 
+fun listHookModules(): String {
+    val result = getRootShell().newJob()
+        .add("${getKsuDaemonPath()} hook list").to(ArrayList(), null).exec()
+    return result.out.joinToString("\n").ifBlank { "[]" }
+}
+
+fun setHookModuleEnabled(name: String, enable: Boolean): Boolean {
+    val cmd = "hook ${if (enable) "enable" else "disable"} ${name.shellQuote()}"
+    val result = execKsud(cmd, true)
+    Log.i(TAG, "$cmd result: $result")
+    return result
+}
+
+fun installHookModule(path: String): Boolean {
+    val cmd = "hook install ${path.shellQuote()}"
+    val result = execKsud(cmd, true)
+    Log.i(TAG, "$cmd result: $result")
+    return result
+}
+
+fun removeHookModule(name: String): Boolean {
+    val cmd = "hook remove ${name.shellQuote()}"
+    val result = execKsud(cmd, true)
+    Log.i(TAG, "$cmd result: $result")
+    return result
+}
+
 fun getSuperuserCount(): Int {
     return Natives.getSuperuserCount()
 }

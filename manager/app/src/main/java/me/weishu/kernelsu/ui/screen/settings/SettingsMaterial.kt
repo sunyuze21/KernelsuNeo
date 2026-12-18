@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.DeveloperMode
 import androidx.compose.material.icons.filled.DisplaySettings
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.GppGood
 import androidx.compose.material.icons.filled.Info
@@ -162,20 +163,37 @@ fun SettingPagerMaterial(
             KsuIsValid {
                 SegmentedColumn(
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
-                    content = listOf {
-                        SegmentedListItem(
-                            onClick = actions.onOpenProfileTemplate,
-                            headlineContent = { Text(profileTemplate) },
-                            supportingContent = { Text(stringResource(id = R.string.settings_profile_template_summary)) },
-                            leadingContent = { Icon(Icons.Filled.Description, profileTemplate) },
-                            trailingContent = {
-                                Icon(
-                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    null
-                                )
-                            }
-                        )
-                    }
+                    content = listOf(
+                        {
+                            SegmentedListItem(
+                                onClick = actions.onOpenProfileTemplate,
+                                headlineContent = { Text(profileTemplate) },
+                                supportingContent = { Text(stringResource(id = R.string.settings_profile_template_summary)) },
+                                leadingContent = { Icon(Icons.Filled.Description, profileTemplate) },
+                                trailingContent = {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        null
+                                    )
+                                }
+                            )
+                        },
+                        {
+                            val hookModules = stringResource(id = R.string.settings_hook_modules)
+                            SegmentedListItem(
+                                onClick = actions.onOpenHooks,
+                                headlineContent = { Text(hookModules) },
+                                supportingContent = { Text(stringResource(id = R.string.settings_hook_modules_summary)) },
+                                leadingContent = { Icon(Icons.Filled.Extension, hookModules) },
+                                trailingContent = {
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                        null
+                                    )
+                                }
+                            )
+                        }
+                    )
                 )
             }
 

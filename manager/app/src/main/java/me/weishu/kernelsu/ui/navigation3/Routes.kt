@@ -97,6 +97,11 @@ sealed interface Route : NavKey, Parcelable {
     @Serializable
     data object ModuleRepo : Route
 
+    /** Hook 动态模块管理页。 */
+    @Parcelize
+    @Serializable
+    data object Hooks : Route
+
     /** 刷写任务页，携带待执行任务的快照。 */
     @Parcelize
     @Serializable
