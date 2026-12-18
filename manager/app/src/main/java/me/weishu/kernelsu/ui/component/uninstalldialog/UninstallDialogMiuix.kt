@@ -1,77 +1,82 @@
 package me.weishu.kernelsu.ui.component.uninstalldialog
 
-import android.widget.Toast
+import android.os.Parcelable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import kotlinx.parcelize.Parcelize
 import me.weishu.kernelsu.R
-import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
+import me.weishu.kernelsu.ui.component.dialog.ConfirmDialogVisualsImpl
+import me.weishu.kernelsu.ui.component.dialog.GlassConfirmDialog
+import me.weishu.kernelsu.ui.component.dialog.ModalGlassDialog
+import me.weishu.kernelsu.ui.component.dialog.dialogActionFocus
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.screen.flash.FlashIt
 import me.weishu.kernelsu.ui.screen.flash.UninstallType
-import me.weishu.kernelsu.ui.screen.flash.UninstallType.NONE
 import me.weishu.kernelsu.ui.screen.flash.UninstallType.PERMANENT
 import me.weishu.kernelsu.ui.screen.flash.UninstallType.RESTORE_STOCK_IMAGE
-import me.weishu.kernelsu.ui.screen.flash.UninstallType.TEMPORARY
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.DeletedApps
+import top.yukonga.miuix.kmp.icon.symbol.RepairMode
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * Miuix 版卸载对话框。与 Material 版流程一致：选择方式后二次确认，
- * 确认才跳转刷写。这里用 remember(show) 让每次重新打开对话框都重置选择，
- * 避免上次残留的 runType 造成误操作。
- */
+private val uninstallActions = mapOf(
+    PERMANENT to (FlashIt.FlashUninstall to MiuixIcons.Symbol.DeletedApps),
+    RESTORE_STOCK_IMAGE to (FlashIt.FlashRestore to MiuixIcons.Symbol.RepairMode),
+)
+
+@Parcelize
+private data class UninstallConfirmation(val type: UninstallType, val closing: Boolean = false) : Parcelable
+
 @Composable
 fun UninstallDialogMiuix(
     show: Boolean,
     onDismissRequest: () -> Unit
 ) {
-    val context = LocalContext.current
     val navigator = LocalNavigator.current
-    // 仅开放“彻底卸载”和“恢复原厂镜像”；TEMPORARY 暂未实现
-    val options = listOf(
-        // TEMPORARY,
-        PERMANENT,
-        RESTORE_STOCK_IMAGE
-    )
-    // 未实现分支的占位提示，避免用户点击后无反馈
-    val showTodo = {
-        Toast.makeText(context, "TODO", Toast.LENGTH_SHORT).show()
+    var confirmation by rememberSaveable { mutableStateOf<UninstallConfirmation?>(null) }
+    var acceptingActions by remember(show) { mutableStateOf(show) }
+    val cancelFocus = remember { FocusRequester() }
+    val firstOptionFocus = remember { FocusRequester() }
+
+    fun closeConfirmation() {
+        val request = confirmation ?: return
+        if (!request.closing) confirmation = request.copy(closing = true)
     }
-    // 以 show 为 key：对话框重新打开时重置确认态与所选方式
-    val showConfirmDialog = remember(show) { mutableStateOf(false) }
-    val runType = remember(show) { mutableStateOf<UninstallType?>(null) }
 
-    val run = { type: UninstallType ->
-        when (type) {
-            PERMANENT -> navigator.push(Route.Flash(FlashIt.FlashUninstall))
-
-            RESTORE_STOCK_IMAGE -> navigator.push(Route.Flash(FlashIt.FlashRestore))
-
-            TEMPORARY -> showTodo()
-            NONE -> Unit
+    val dismiss = {
+        if (acceptingActions) {
+            acceptingActions = false
+            closeConfirmation()
+            onDismissRequest()
         }
     }
 
-    OverlayDialog(
+    ModalGlassDialog(
+        initialFocus = cancelFocus,
+        firstFocus = firstOptionFocus,
         show = show,
-        onDismissRequest = onDismissRequest,
-        // 由内容自行控制内边距，这里去掉默认留白
+        onDismissRequest = dismiss,
         insideMargin = DpSize(0.dp, 0.dp),
         content = {
             Text(
@@ -84,55 +89,63 @@ fun UninstallDialogMiuix(
                 textAlign = TextAlign.Center,
                 color = MiuixTheme.colorScheme.onSurface
             )
-            options.forEach { type ->
-                ArrowPreference(
-                    onClick = {
-                        // 只记录选择并弹确认，真正执行在确认回调中
-                        showConfirmDialog.value = true
-                        runType.value = type
-                    },
-                    title = stringResource(type.title),
-                    startAction = {
-                        Icon(
-                            imageVector = type.icon,
-                            contentDescription = null,
-                            modifier = Modifier.padding(end = 16.dp),
-                            tint = MiuixTheme.colorScheme.onSurface
-                        )
-                    },
-                    insideMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
-                )
+            GlassCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                insideMargin = PaddingValues(0.dp),
+            ) {
+                uninstallActions.forEach { (type, action) ->
+                    ArrowPreference(
+                        modifier = if (type == PERMANENT) Modifier.dialogActionFocus(firstOptionFocus) else Modifier,
+                        onClick = {
+                            if (acceptingActions && confirmation?.closing != false) {
+                                confirmation = UninstallConfirmation(type)
+                            }
+                        },
+                        title = stringResource(type.title),
+                        startAction = {
+                            Icon(
+                                imageVector = action.second.toImageVector(),
+                                contentDescription = null,
+                                modifier = Modifier.padding(end = 4.dp),
+                                tint = MiuixTheme.colorScheme.onSurface
+                            )
+                        },
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                    )
+                }
             }
-            TextButton(
-                text = stringResource(id = android.R.string.cancel),
-                onClick = onDismissRequest,
+            GlassDialogButton(
+                onClick = dismiss,
                 modifier = Modifier
+                    .dialogActionFocus(cancelFocus)
                     .fillMaxWidth()
                     .padding(top = 12.dp, bottom = 24.dp)
                     .padding(horizontal = 24.dp)
-            )
-        }
-    )
-    val confirmDialog = rememberConfirmDialog(
-        onConfirm = {
-            // 先关闭选择与确认两层，再执行跳转
-            showConfirmDialog.value = false
-            onDismissRequest()
-            runType.value?.let { type ->
-                run(type)
+            ) {
+                Text(stringResource(id = android.R.string.cancel), style = MiuixTheme.textStyles.button)
             }
-        },
-        onDismiss = {
-            showConfirmDialog.value = false
         }
     )
-    val dialogTitle = runType.value?.let { type ->
-        options.find { it == type }?.let { stringResource(it.title) }
-    } ?: ""
-    val dialogContent = runType.value?.let { type ->
-        options.find { it == type }?.let { stringResource(it.message) }
-    }
-    if (showConfirmDialog.value) {
-        confirmDialog.showConfirm(title = dialogTitle, content = dialogContent)
+
+    confirmation?.let { request ->
+        GlassConfirmDialog(
+            visuals = ConfirmDialogVisualsImpl(
+                title = stringResource(request.type.title),
+                content = stringResource(request.type.message),
+                isMarkdown = false,
+                isHtml = false,
+                confirm = null,
+                dismiss = null,
+            ),
+            show = show && !request.closing,
+            confirm = {
+                val pending = confirmation
+                if (acceptingActions && pending != null && !pending.closing) {
+                    dismiss()
+                    navigator.push(Route.Flash(uninstallActions.getValue(pending.type).first))
+                }
+            },
+            dismiss = ::closeConfirmation,
+        )
     }
 }

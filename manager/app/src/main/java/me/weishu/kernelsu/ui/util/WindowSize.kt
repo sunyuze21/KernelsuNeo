@@ -1,21 +1,22 @@
 package me.weishu.kernelsu.ui.util
 
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.captionBar
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Density
 
-/**
- * 判断是否应显示双栏布局。
- *
- * 采用 Material 的窗口尺寸断点：宽度 ≥840dp 必定双栏；平板/折叠屏在
- * 600dp 以上且长宽比不极端时也使用双栏，避免竖屏平板空间浪费。
- */
 @Composable
 fun shouldShowSplitPane(): Boolean {
-    val windowInfo = LocalWindowInfo.current
-    // 用 dp 判断，需先把像素尺寸除以当前 density。
-    val deviceDensity = LocalResources.current.displayMetrics.density
-    val widthDp = windowInfo.containerSize.width / deviceDensity
-    val heightDp = windowInfo.containerSize.height / deviceDensity
-    return widthDp >= 840f || (widthDp >= 600f && heightDp / widthDp < 1.2f)
+    val density = Density(LocalResources.current.displayMetrics.density)
+    val direction = LocalLayoutDirection.current
+    val safeInsets = WindowInsets.systemBars.union(WindowInsets.captionBar).union(WindowInsets.displayCutout)
+    val availableWidth = LocalWindowInfo.current.containerSize.width -
+        safeInsets.getLeft(density, direction) - safeInsets.getRight(density, direction)
+    return availableWidth >= 840f * density.density
 }

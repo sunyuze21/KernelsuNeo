@@ -11,6 +11,29 @@ use anyhow::{Context, Result};
 use log::{error, info, warn};
 use std::{path::Path, time::Instant};
 
+fn request_fastbootd_reboot() -> bool {
+    // Android init uses bootloader fastboot when dynamic partitions are disabled
+    if !matches!(
+        utils::getprop("ro.boot.dynamic_partitions").as_deref(),
+        Some("1" | "y" | "yes" | "on" | "true")
+    ) {
+        info!("fastbootd rescue skipped: dynamic partitions are not enabled");
+        return false;
+    }
+
+    // SAFETY: Both C strings are NUL-terminated and valid for this call
+    let ret = unsafe {
+        libc::__system_property_set(c"sys.powerctl".as_ptr(), c"reboot,fastboot".as_ptr())
+    };
+    if ret != 0 {
+        warn!("failed to request fastbootd reboot ({ret}), continue normal boot");
+        return false;
+    }
+
+    info!("fastbootd rescue requested, rebooting through Android init");
+    true
+}
+
 /// 处理 `post-fs-data` 启动阶段。
 ///
 /// 该阶段在 /data 挂载之后、大多数系统服务启动之前运行。暂存的模块更新会在此
@@ -24,6 +47,10 @@ pub fn on_post_fs_data() -> Result<()> {
     }
 
     ksucalls::report_post_fs_data();
+
+    if ksucalls::check_kernel_fastbootd() && request_fastbootd_reboot() {
+        return Ok(());
+    }
 
     utils::umask(0);
 

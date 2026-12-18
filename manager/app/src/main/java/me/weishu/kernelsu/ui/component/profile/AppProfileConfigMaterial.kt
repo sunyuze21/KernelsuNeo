@@ -2,6 +2,7 @@ package me.weishu.kernelsu.ui.component.profile
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -36,7 +37,7 @@ fun AppProfileConfigMaterial(
                         label = stringResource(R.string.profile_name),
                         // 未启用时名称只读，避免用户误以为已保存
                         readOnly = !enabled,
-                        singleLine = true
+                        lineLimits = TextFieldLineLimits.SingleLine
                     )
                 }
             )

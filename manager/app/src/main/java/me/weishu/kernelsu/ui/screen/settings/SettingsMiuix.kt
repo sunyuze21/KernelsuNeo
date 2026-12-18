@@ -2,42 +2,16 @@ package me.weishu.kernelsu.ui.screen.settings
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Article
-import androidx.compose.material.icons.automirrored.rounded.Rule
-import androidx.compose.material.icons.rounded.Adb
-import androidx.compose.material.icons.rounded.AdminPanelSettings
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.DeveloperMode
-import androidx.compose.material.icons.rounded.DisplaySettings
-import androidx.compose.material.icons.rounded.FlashOn
-import androidx.compose.material.icons.rounded.GppGood
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.LayersClear
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.SystemUpdateAlt
-import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -45,30 +19,32 @@ import androidx.compose.ui.unit.dp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.KsuIsValid
+import me.weishu.kernelsu.ui.component.bottombar.LocalRailCenterObstructionStart
+import me.weishu.kernelsu.ui.component.bottombar.LocalRailTitleAlpha
+import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
+import me.weishu.kernelsu.ui.component.bottombar.miuixPageTopBarInsets
 import me.weishu.kernelsu.ui.component.dialog.rememberLoadingDialog
 import me.weishu.kernelsu.ui.component.miuix.SendLogDialog
 import me.weishu.kernelsu.ui.component.uninstalldialog.UninstallDialog
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
+import me.weishu.kernelsu.ui.util.LocalPageBackdrop
+import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.shouldShowSplitPane
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDropdownPreference
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.preference.ArrowPreference
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * @author weishu
  * @date 2023/1/1.
  */
-// 设置页的 Miuix 布局：与 Material 版本共享状态和动作，只在组件与视觉上不同。
 @Composable
 fun SettingPagerMiuix(
     uiState: SettingsUiState,
@@ -76,35 +52,36 @@ fun SettingPagerMiuix(
     bottomInnerPadding: Dp,
 ) {
     val scrollBehavior = MiuixScrollBehavior()
-    // 模糊背景依赖运行时着色器；不支持时 backdrop 为空，顶栏退化为纯色。
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
-    val blurActive = backdrop != null
-    val barColor = if (blurActive) Color.Transparent else colorScheme.surface
     val loadingDialog = rememberLoadingDialog()
-    // 使用 rememberSaveable，旋转屏幕或进程重建后对话框状态不会丢失。
     val showUninstallDialog = rememberSaveable { mutableStateOf(false) }
     val showSendLogDialog = rememberSaveable { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
-            BlurredBar(backdrop) {
-                TopAppBar(
-                    color = barColor,
-                    title = stringResource(R.string.settings),
-                    scrollBehavior = scrollBehavior
-                )
-            }
+            GlassTopAppBar(
+                expandable = !shouldShowSplitPane(),
+                titleAlpha = LocalRailTitleAlpha.current,
+                centerObstructionStart = LocalRailCenterObstructionStart.current(),
+                contentModifier = Modifier.miuixPageTopBarInsets(),
+                defaultWindowInsetsPadding = false,
+                backdrop = backdrop,
+                progressiveBlur = true,
+                title = stringResource(R.string.settings),
+                scrollBehavior = scrollBehavior
+            )
         },
         popupHost = { },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal),
+        contentWindowInsets = miuixPageHorizontalInsets(),
     ) { innerPadding ->
         Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
             LazyColumn(
                 modifier = Modifier
+                    .focusRestorer()
                     .fillMaxHeight()
                     .scrollEndHaptic()
-                    .overScrollVertical()
+                    .overScrollTopAppBar(scrollBehavior)
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .padding(horizontal = 12.dp),
                 contentPadding = innerPadding,
@@ -119,74 +96,39 @@ fun SettingPagerMiuix(
                         SwitchPreference(
                             title = stringResource(id = R.string.settings_check_update),
                             summary = stringResource(id = R.string.settings_check_update_summary),
-                            startAction = {
-                                Icon(
-                                    Icons.Rounded.SystemUpdate,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(id = R.string.settings_check_update),
-                                    tint = colorScheme.onBackground
-                                )
-                            },
                             checked = uiState.checkUpdate,
                             onCheckedChange = actions.onSetCheckUpdate
                         )
-                        // 模块更新检查依赖内核接口，未激活时隐藏该项。
                         KsuIsValid {
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_module_check_update),
                                 summary = stringResource(id = R.string.settings_check_update_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.SystemUpdateAlt,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_check_update),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
                                 checked = uiState.checkModuleUpdate,
                                 onCheckedChange = actions.onSetCheckModuleUpdate
                             )
                         }
                     }
 
-                    // UI 模式与主题只影响管理器外观，不依赖内核。
                     Card(
                         modifier = Modifier
                             .padding(top = 12.dp)
                             .fillMaxWidth(),
                     ) {
-                        OverlayDropdownPreference(
+                        GlassDropdownPreference(
+                            backdrop = LocalPageBackdrop.current,
                             title = stringResource(id = R.string.settings_ui_mode),
                             summary = stringResource(id = R.string.settings_ui_mode_summary),
                             items = UiMode.entries.map { it.name },
-                            startAction = {
-                                Icon(
-                                    Icons.Rounded.DisplaySettings,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(id = R.string.settings_ui_mode),
-                                    tint = colorScheme.onBackground
-                                )
-                            },
-                            // 索引 0 为 Miuix、1 为 Material，与 UiMode 下拉文案顺序一致。
                             selectedIndex = if (uiState.uiMode == UiMode.Material.value) 1 else 0,
                             onSelectedIndexChange = actions.onSetUiModeIndex
                         )
                         ArrowPreference(
                             title = stringResource(id = R.string.settings_theme),
                             summary = stringResource(id = R.string.settings_theme_summary),
-                            startAction = {
-                                Icon(
-                                    Icons.Rounded.Palette,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(id = R.string.settings_theme),
-                                    tint = colorScheme.onBackground
-                                )
-                            },
                             onClick = actions.onOpenTheme
                         )
                     }
 
-                    // 应用 profile 模板依赖 root 与内核接口，未激活时不展示。
                     KsuIsValid {
                         Card(
                             modifier = Modifier
@@ -197,14 +139,6 @@ fun SettingPagerMiuix(
                             ArrowPreference(
                                 title = profileTemplate,
                                 summary = stringResource(id = R.string.settings_profile_template_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.Description,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = profileTemplate,
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
                                 onClick = actions.onOpenProfileTemplate
                             )
                         }
@@ -216,7 +150,6 @@ fun SettingPagerMiuix(
                                 .padding(top = 12.dp)
                                 .fillMaxWidth(),
                         ) {
-                            // 每个功能都有独立的内核能力状态：supported 才可编辑，managed/forced 表示由上层策略接管。
                             val suCompatModeItems = listOf(
                                 stringResource(id = R.string.settings_mode_enable_by_default),
                                 stringResource(id = R.string.settings_mode_disable_until_reboot),
@@ -229,18 +162,11 @@ fun SettingPagerMiuix(
                                 "forced" -> stringResource(id = R.string.feature_status_forced_summary)
                                 else -> stringResource(id = R.string.settings_sucompat_summary)
                             }
-                            OverlayDropdownPreference(
+                            GlassDropdownPreference(
+                                backdrop = LocalPageBackdrop.current,
                                 title = stringResource(id = R.string.settings_sucompat),
                                 summary = suSummary,
                                 items = suCompatModeItems,
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.AdminPanelSettings,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_sucompat),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
                                 enabled = uiState.suCompatStatus == "supported",
                                 selectedIndex = uiState.suCompatMode,
                                 onSelectedIndexChange = actions.onSetSuCompatMode
@@ -255,14 +181,6 @@ fun SettingPagerMiuix(
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_kernel_umount),
                                 summary = umountSummary,
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.LayersClear,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_kernel_umount),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
                                 enabled = uiState.kernelUmountStatus == "supported",
                                 checked = uiState.isKernelUmountEnabled,
                                 onCheckedChange = actions.onSetKernelUmountEnabled
@@ -277,14 +195,6 @@ fun SettingPagerMiuix(
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_selinux_hide),
                                 summary = selinuxHideSummary,
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.Security,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_selinux_hide),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
                                 enabled = uiState.selinuxHideStatus == "supported",
                                 checked = uiState.isSelinuxHideEnabled,
                                 onCheckedChange = actions.onSetSelinuxHideEnabled
@@ -299,14 +209,6 @@ fun SettingPagerMiuix(
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_sulog),
                                 summary = sulogSummary,
-                                startAction = {
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.Article,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_sulog),
-                                        tint = if (uiState.sulogStatus == "supported") colorScheme.onBackground else colorScheme.disabledOnSecondaryVariant
-                                    )
-                                },
                                 enabled = uiState.sulogStatus == "supported",
                                 checked = uiState.isSulogEnabled,
                                 onCheckedChange = actions.onSetSulogEnabled
@@ -321,14 +223,6 @@ fun SettingPagerMiuix(
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_adb_root),
                                 summary = adbRootSummary,
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.Adb,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_adb_root),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
                                 enabled = uiState.adbRootStatus == "supported",
                                 checked = uiState.isAdbRootEnabled,
                                 onCheckedChange = actions.onSetAdbRootEnabled
@@ -343,30 +237,13 @@ fun SettingPagerMiuix(
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_shell_su_adb_only),
                                 summary = shellSuAdbOnlySummary,
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.VerifiedUser,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_shell_su_adb_only),
-                                        tint = if (uiState.shellSuAdbOnlyStatus == "supported") colorScheme.onBackground else colorScheme.disabledOnSecondaryVariant
-                                    )
-                                },
                                 enabled = uiState.shellSuAdbOnlyStatus == "supported",
                                 checked = uiState.isShellSuAdbOnlyEnabled,
                                 onCheckedChange = actions.onSetShellSuAdbOnlyEnabled
                             )
-                            // late-load 模式下无法软重启，且开关强制显示为开启。
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_soft_reboot),
                                 summary = stringResource(id = R.string.settings_soft_reboot_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.RestartAlt,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_soft_reboot),
-                                        tint = if (uiState.isLateLoadMode) colorScheme.disabledOnSecondaryVariant else colorScheme.onBackground
-                                    )
-                                },
                                 enabled = !uiState.isLateLoadMode,
                                 checked = uiState.isLateLoadMode || uiState.useSoftReboot,
                                 onCheckedChange = actions.onSetUseSoftReboot
@@ -378,18 +255,9 @@ fun SettingPagerMiuix(
                                 .padding(top = 12.dp)
                                 .fillMaxWidth(),
                         ) {
-                            // 全局默认值与调试开关，作用于之后新授权或启动的应用。
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_umount_modules_default),
                                 summary = stringResource(id = R.string.settings_umount_modules_default_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.Rule,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_umount_modules_default),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
                                 checked = uiState.isDefaultUmountModules,
                                 onCheckedChange = actions.onSetDefaultUmountModules
                             )
@@ -398,14 +266,6 @@ fun SettingPagerMiuix(
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_module_integrity_check),
                                 summary = stringResource(id = R.string.settings_module_integrity_check_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.GppGood,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_module_integrity_check),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
                                 checked = uiState.isModuleIntegrityCheckEnabled,
                                 onCheckedChange = actions.onSetModuleIntegrityCheckEnabled
                             )
@@ -413,28 +273,12 @@ fun SettingPagerMiuix(
                             SwitchPreference(
                                 title = stringResource(id = R.string.enable_web_debugging),
                                 summary = stringResource(id = R.string.enable_web_debugging_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.DeveloperMode,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.enable_web_debugging),
-                                        tint = colorScheme.onBackground
-                                    )
-                                },
                                 checked = uiState.enableWebDebugging,
                                 onCheckedChange = actions.onSetEnableWebDebugging
                             )
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_auto_jailbreak),
                                 summary = stringResource(id = R.string.settings_auto_jailbreak_summary),
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.FlashOn,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = stringResource(id = R.string.settings_auto_jailbreak),
-                                        tint = if (uiState.isLateLoadMode) colorScheme.onBackground else colorScheme.disabledOnSecondaryVariant
-                                    )
-                                },
                                 enabled = uiState.isLateLoadMode,
                                 checked = uiState.autoJailbreak,
                                 onCheckedChange = actions.onSetAutoJailbreak
@@ -442,7 +286,6 @@ fun SettingPagerMiuix(
                         }
                     }
 
-                    // 只有 LKM 模式才有由管理器加载的内核模块，才允许卸载。
                     if (uiState.isLkmMode) {
                         Card(
                             modifier = Modifier
@@ -452,16 +295,7 @@ fun SettingPagerMiuix(
                             val uninstall = stringResource(id = R.string.settings_uninstall)
                             ArrowPreference(
                                 title = uninstall,
-                                // late-load 模式下卸载内核可能使设备无法再次激活，禁止操作。
                                 enabled = !uiState.isLateLoadMode,
-                                startAction = {
-                                    Icon(
-                                        Icons.Rounded.Delete,
-                                        modifier = Modifier.padding(end = 6.dp),
-                                        contentDescription = uninstall,
-                                        tint = colorScheme.onBackground,
-                                    )
-                                },
                                 onClick = { showUninstallDialog.value = true },
                             )
                             UninstallDialog(
@@ -476,17 +310,8 @@ fun SettingPagerMiuix(
                             .padding(vertical = 12.dp)
                             .fillMaxWidth(),
                     ) {
-                        // 诊断与关于入口不依赖 root，未激活时也应可用。
                         ArrowPreference(
                             title = stringResource(id = R.string.send_log),
-                            startAction = {
-                                Icon(
-                                    Icons.Rounded.BugReport,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = stringResource(id = R.string.send_log),
-                                    tint = colorScheme.onBackground
-                                )
-                            },
                             onClick = { showSendLogDialog.value = true },
                         )
                         SendLogDialog(
@@ -497,14 +322,6 @@ fun SettingPagerMiuix(
                         val about = stringResource(id = R.string.about)
                         ArrowPreference(
                             title = about,
-                            startAction = {
-                                Icon(
-                                    Icons.Rounded.Info,
-                                    modifier = Modifier.padding(end = 6.dp),
-                                    contentDescription = about,
-                                    tint = colorScheme.onBackground
-                                )
-                            },
                             onClick = actions.onOpenAbout,
                         )
                     }

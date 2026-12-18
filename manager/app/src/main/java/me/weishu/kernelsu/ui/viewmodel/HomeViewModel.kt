@@ -1,6 +1,7 @@
 package me.weishu.kernelsu.ui.viewmodel
 
 import android.os.Build
+import android.os.SystemClock
 import android.system.Os
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -26,52 +27,51 @@ import me.weishu.kernelsu.ui.util.module.LatestVersionInfo
 import me.weishu.kernelsu.ui.util.resolveDeviceName
 import me.weishu.kernelsu.ui.util.rootAvailable
 
-/**
- * 首页 ViewModel：聚合内核/管理器版本、Root 状态、系统信息与更新检查结果。
- *
- * 状态用 StateFlow 暴露给 Compose，刷新是显式触发的；首次构造时只构建本地信息，
- * 网络检查更新仅在用户开启该选项时才执行，避免启动即联网。
- */
 class HomeViewModel(
     private val settingsRepo: SettingsRepository = SettingsRepositoryImpl()
 ) : ViewModel() {
 
-    // 初始值同步构建，保证首屏即可显示版本信息而不是空占位
+    private companion object {
+        const val UPDATE_CHECK_INTERVAL_MILLIS = 60 * 60 * 1_000L
+        const val UPDATE_RETRY_INTERVAL_MILLIS = 5 * 60 * 1_000L
+    }
+
     private val _uiState = MutableStateFlow(buildState())
-    // 只读状态流：Compose 侧通过 collectAsStateWithLifecycle 订阅，禁止外部直接修改
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
-    /**
-     * 重新读取本地状态，并在允许时异步检查新版本。
-     *
-     * 先发布本地信息再补充网络结果，使界面不必等待网络即可更新；
-     * 协程运行在 viewModelScope，页面销毁后自动取消。
-     */
+    private var updateCheckInProgress = false
+    private var nextUpdateCheckAt = 0L
+
     fun refresh() {
         viewModelScope.launch {
-            // 读取系统属性/文件属于阻塞操作，必须切到 IO 线程
             val baseState = withContext(Dispatchers.IO) { buildState() }
-            _uiState.update { baseState }
-            if (baseState.checkUpdateEnabled) {
-                val latestVersionInfo = withContext(Dispatchers.IO) { checkNewVersion() }
-                // 用 copy 保留期间可能被其他刷新写入的字段
-                _uiState.update { it.copy(latestVersionInfo = latestVersionInfo) }
+            _uiState.update { baseState.copy(latestVersionInfo = it.latestVersionInfo) }
+            if (!baseState.checkUpdateEnabled || updateCheckInProgress ||
+                SystemClock.elapsedRealtime() < nextUpdateCheckAt
+            ) return@launch
+
+            updateCheckInProgress = true
+            try {
+                val latestVersionInfo = checkNewVersion()
+                val interval = if (latestVersionInfo.versionCode > 0) {
+                    _uiState.update { it.copy(latestVersionInfo = latestVersionInfo) }
+                    UPDATE_CHECK_INTERVAL_MILLIS
+                } else {
+                    UPDATE_RETRY_INTERVAL_MILLIS
+                }
+                nextUpdateCheckAt = SystemClock.elapsedRealtime() + interval
+            } finally {
+                updateCheckInProgress = false
             }
         }
     }
 
-    /**
-     * 采集一次完整的首页状态；所有 Natives 调用都要求内核接口已安装成功。
-     *
-     * 非 Manager 进程（模块内嵌场景）不应访问版本接口，因此相关字段置空。
-     */
     private fun buildState(): HomeUiState {
         val kernelVersion = getKernelVersion()
         val isManager = Natives.isManager
         val ksuVersion = if (isManager) Natives.version else null
         val kernelUAPIVersion = if (isManager) Natives.kernelUAPIVersion else null
         val managerUAPIVersion = Natives.managerUAPIVersion
-        // LKM 模式只对 GKI 内核有意义，其他内核不展示该信息
         val lkmMode = ksuVersion?.let { if (kernelVersion.isGKI()) Natives.isLkmMode else null }
         val isRootAvailable = rootAvailable()
         val managerVersion = getManagerVersion(ksuApp)
@@ -84,7 +84,6 @@ class HomeViewModel(
             isManager = isManager,
             isManagerPrBuild = BuildConfig.IS_PR_BUILD,
             isKernelPrBuild = Natives.isPrBuild,
-            // UAPI 版本不一致意味着两端不兼容，需提示用户升级对应组件
             requiresNewKernel = isManager && Natives.managerUAPIVersion > Natives.kernelUAPIVersion,
             requiresNewManager = isManager && Natives.managerUAPIVersion < Natives.kernelUAPIVersion,
             kernelUAPIVersion = kernelUAPIVersion,
@@ -101,7 +100,6 @@ class HomeViewModel(
                 deviceModel = resolveDeviceName(),
                 fingerprint = Build.FINGERPRINT,
                 selinuxStatus = getSELinuxStatusRaw(),
-                // 查询 seccomp 状态可能因权限失败，失败时以 -1 表示未知而不是抛出
                 seccompStatus = runCatching {
                     Os.prctl(21 /* PR_GET_SECCOMP */, 0, 0, 0, 0)
                 }.getOrDefault(-1),

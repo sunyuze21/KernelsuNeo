@@ -8,9 +8,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Save
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
@@ -27,26 +24,23 @@ import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.BuildConfig
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.dialog.LoadingDialogHandle
+import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.getBugreportFile
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.glass.GlassCard
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.ArrowDown
+import top.yukonga.miuix.kmp.icon.symbol.SystemUpdate
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
-/**
- * 日志保存/分享对话框（miuix 风格）。
- *
- * 与 Material 版不同，这里用 Toast 反馈保存结果，不依赖外层 Snackbar。
- * 导出在 IO 线程执行，loading 对话框由调用方注入以便与应用其他位置共用。
- * SAF 返回 null 表示用户取消，此时静默返回，不能弹出成功提示。
- *
- * @param loadingDialog 外部持有的 loading 句柄，用于导出期间阻塞交互
- */
 @Composable
 fun SendLogDialog(
     show: Boolean,
@@ -57,7 +51,6 @@ fun SendLogDialog(
     val scope = rememberCoroutineScope()
     val logSavedText = stringResource(R.string.log_saved)
     val sendLogText = stringResource(R.string.send_log)
-    // 文件名在启动 SAF 时就要确定，因此先用当前时间生成带时间戳的名称
     val exportBugreportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/gzip")
     ) { uri: Uri? ->
@@ -75,7 +68,8 @@ fun SendLogDialog(
             }
         }
     }
-    OverlayDialog(
+    GlassDialog(
+        backdrop = LocalPageBackdrop.current,
         show = show,
         onDismissRequest = onDismissRequest,
         insideMargin = DpSize(0.dp, 0.dp),
@@ -90,71 +84,72 @@ fun SendLogDialog(
                 textAlign = TextAlign.Center,
                 color = colorScheme.onSurface
             )
-            ArrowPreference(
-                title = stringResource(id = R.string.save_log),
-                startAction = {
-                    Icon(
-                        Icons.Rounded.Save,
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = 16.dp),
-                        tint = colorScheme.onSurface
-                    )
-                },
-                onClick = {
-                    val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH_mm")
-                    val current = LocalDateTime.now().format(formatter)
-                    exportBugreportLauncher.launch("KernelSU_bugreport_${current}.tar.gz")
-                    onDismissRequest()
-                },
-                insideMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
-            )
-            ArrowPreference(
-                title = stringResource(id = R.string.send_log),
-                startAction = {
-                    Icon(
-                        Icons.Rounded.Share,
-                        contentDescription = null,
-                        modifier = Modifier.padding(end = 16.dp),
-                        tint = colorScheme.onSurface
-                    )
-                },
-                onClick = {
-                    scope.launch {
-                        onDismissRequest()
-                        val bugreport = loadingDialog.withLoading {
-                            withContext(Dispatchers.IO) {
-                                getBugreportFile(context)
-                            }
-                        }
-
-                        val uri: Uri =
-                            // FileProvider 授权是分享文件给其他应用的唯一安全途径，
-                            // 配合 FLAG_GRANT_READ_URI_PERMISSION 才能让对方读取
-                            FileProvider.getUriForFile(
-                                context,
-                                "${BuildConfig.APPLICATION_ID}.fileprovider",
-                                bugreport
-                            )
-
-                        // EXTRA_STREAM + 读权限是分享文件的标准组合；用 chooser 让用户选择目标应用
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            putExtra(Intent.EXTRA_STREAM, uri)
-                            setDataAndType(uri, "application/gzip")
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-
-                        context.startActivity(
-                            Intent.createChooser(
-                                shareIntent,
-                                sendLogText
-                            )
+            GlassCard(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
+                insideMargin = PaddingValues(0.dp),
+            ) {
+                ArrowPreference(
+                    title = stringResource(id = R.string.save_log),
+                    startAction = {
+                        Icon(
+                            MiuixIcons.Symbol.ArrowDown.toImageVector(),
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 4.dp),
+                            tint = colorScheme.onSurface
                         )
-                    }
-                },
-                insideMargin = PaddingValues(horizontal = 24.dp, vertical = 12.dp)
-            )
-            TextButton(
-                text = stringResource(id = android.R.string.cancel),
+                    },
+                    onClick = {
+                        val formatter = DateTimeFormatter.ofPattern("yyyy-MM-dd_HH_mm")
+                        val current = LocalDateTime.now().format(formatter)
+                        exportBugreportLauncher.launch("KernelSU_bugreport_${current}.tar.gz")
+                        onDismissRequest()
+                    },
+                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                )
+                ArrowPreference(
+                    title = stringResource(id = R.string.send_log),
+                    startAction = {
+                        Icon(
+                            MiuixIcons.Symbol.SystemUpdate.toImageVector(),
+                            contentDescription = null,
+                            modifier = Modifier.padding(end = 4.dp),
+                            tint = colorScheme.onSurface
+                        )
+                    },
+                    onClick = {
+                        scope.launch {
+                            onDismissRequest()
+                            val bugreport = loadingDialog.withLoading {
+                                withContext(Dispatchers.IO) {
+                                    getBugreportFile(context)
+                                }
+                            }
+
+                            val uri: Uri =
+                                FileProvider.getUriForFile(
+                                    context,
+                                    "${BuildConfig.APPLICATION_ID}.fileprovider",
+                                    bugreport
+                                )
+
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                setDataAndType(uri, "application/gzip")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+
+                            context.startActivity(
+                                Intent.createChooser(
+                                    shareIntent,
+                                    sendLogText
+                                )
+                            )
+                        }
+                    },
+                    insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
+                )
+            }
+            GlassDialogButton(
                 onClick = {
                     onDismissRequest()
                 },
@@ -162,7 +157,9 @@ fun SendLogDialog(
                     .fillMaxWidth()
                     .padding(top = 12.dp, bottom = 24.dp)
                     .padding(horizontal = 24.dp)
-            )
+            ) {
+                Text(stringResource(id = android.R.string.cancel), style = MiuixTheme.textStyles.button)
+            }
         }
     )
 }

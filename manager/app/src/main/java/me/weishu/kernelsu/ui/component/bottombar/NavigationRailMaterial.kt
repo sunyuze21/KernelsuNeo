@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.WideNavigationRail
 import androidx.compose.material3.WideNavigationRailDefaults
 import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailState
 import androidx.compose.material3.WideNavigationRailValue
 import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.runtime.Composable
@@ -37,35 +38,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
-import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ui.LocalMainPagerState
 
-/**
- * Material 宽导航栏。展开/收起状态持久化到 SettingsRepository，
- * 重启后恢复用户上次的选择；状态变化用 LaunchedEffect 写回，避免在组合期产生副作用。
- */
 @Composable
-fun NavigationRailMaterial(
-    navigationBadge: NavigationBadgeState,
-    modifier: Modifier = Modifier,
-) {
-    val fullFeatured = Natives.isFullFeatured()
-    if (!fullFeatured) return
-
-    val mainPagerState = LocalMainPagerState.current
-
-    // 条目顺序需与 Pager 页序一致
-    val items = listOf(
-        Triple(R.string.home, Icons.Filled.Home, Icons.Outlined.Home),
-        Triple(R.string.superuser, Icons.Filled.Shield, Icons.Outlined.Shield),
-        Triple(R.string.module, Icons.Filled.Extension, Icons.Outlined.Extension),
-        Triple(R.string.settings, Icons.Filled.Settings, Icons.Outlined.Settings)
-    )
-
+internal fun rememberMaterialNavigationRailState(): WideNavigationRailState {
     val settingsRepo = remember { SettingsRepositoryImpl() }
-    // 以持久化值作为初始展开状态，避免首帧从收起态跳变
     val state = rememberWideNavigationRailState(
         initialValue = if (settingsRepo.navigationRailExpanded) {
             WideNavigationRailValue.Expanded
@@ -73,13 +52,29 @@ fun NavigationRailMaterial(
             WideNavigationRailValue.Collapsed
         },
     )
+    LaunchedEffect(state.targetValue) {
+        settingsRepo.navigationRailExpanded = state.targetValue == WideNavigationRailValue.Expanded
+    }
+    return state
+}
+
+@Composable
+internal fun NavigationRailMaterial(
+    navigationBadge: NavigationBadgeState,
+    state: WideNavigationRailState,
+    modifier: Modifier = Modifier,
+) {
+    val mainPagerState = LocalMainPagerState.current
+
+    val items = listOf(
+        Triple(R.string.home, Icons.Filled.Home, Icons.Outlined.Home),
+        Triple(R.string.superuser, Icons.Filled.Shield, Icons.Outlined.Shield),
+        Triple(R.string.module, Icons.Filled.Extension, Icons.Outlined.Extension),
+        Triple(R.string.settings, Icons.Filled.Settings, Icons.Outlined.Settings)
+    )
+
     val scope = rememberCoroutineScope()
     val expanded = state.targetValue == WideNavigationRailValue.Expanded
-    // 状态落盘异步进行，只在展开/收起目标变化时写入，减少磁盘 IO
-    LaunchedEffect(state.targetValue) {
-        settingsRepo.navigationRailExpanded =
-            state.targetValue == WideNavigationRailValue.Expanded
-    }
 
     WideNavigationRail(
         modifier = modifier.fillMaxHeight(),
@@ -88,7 +83,6 @@ fun NavigationRailMaterial(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
         ),
-        // 处理刘海与系统栏，起始侧留出安全区
         windowInsets = WindowInsets.systemBars.union(WindowInsets.displayCutout).only(
             WindowInsetsSides.Start + WindowInsetsSides.Vertical
         ),
@@ -117,7 +111,6 @@ fun NavigationRailMaterial(
                 railExpanded = expanded,
                 selected = selected,
                 onClick = {
-                    // 已选中不重复滚动，避免无意义的动画
                     if (!selected) {
                         mainPagerState.animateToPage(index)
                     }

@@ -1,9 +1,9 @@
 package me.weishu.kernelsu.ui.screen.settings
 
 import androidx.compose.runtime.Immutable
-import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import me.weishu.kernelsu.ui.UiMode
+import me.weishu.kernelsu.ui.theme.PaletteStyle
 
 /**
  * 设置页的完整状态快照，默认值与首次安装时的行为一致。
@@ -19,6 +19,7 @@ data class SettingsUiState(
     val checkModuleUpdate: Boolean = true,
     val themeMode: Int = 0,
     val miuixMonet: Boolean = false,
+    val miuixPureBlack: Boolean = false,
     val keyColor: Int = 0,
     val colorStyle: String = PaletteStyle.TonalSpot.name,
     val colorSpec: String = ColorSpec.SpecVersion.SPEC_2025.name,
@@ -27,7 +28,6 @@ data class SettingsUiState(
     val pagerInterceptionMode: Int = 1,
     val enableBlur: Boolean = true,
     val enableFloatingBottomBar: Boolean = false,
-    val enableFloatingBottomBarBlur: Boolean = false,
     val enableNavigationBadge: Boolean = true,
     val pageScale: Float = 1.0f,
     val moduleDescriptionMaxLines: Int = 4,

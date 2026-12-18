@@ -22,32 +22,21 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -62,7 +51,6 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -73,18 +61,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.FixedScale
 import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -103,33 +86,37 @@ import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.model.Module
 import me.weishu.kernelsu.data.model.ModuleUpdateInfo
 import me.weishu.kernelsu.data.repository.isSoftRebootPreferred
-import me.weishu.kernelsu.ui.component.ListPopupDefaults
 import me.weishu.kernelsu.ui.component.ObserveAsEvents
 import me.weishu.kernelsu.ui.component.ScrollToTopOnChange
 import me.weishu.kernelsu.ui.component.SearchStatus
+import me.weishu.kernelsu.ui.component.bottombar.LocalRailCenterObstructionStart
+import me.weishu.kernelsu.ui.component.bottombar.LocalRailTitleAlpha
+import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
+import me.weishu.kernelsu.ui.component.bottombar.miuixPageTopBarInsets
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.dialog.rememberLoadingDialog
-import me.weishu.kernelsu.ui.component.miuix.SearchBarFake
-import me.weishu.kernelsu.ui.component.miuix.SearchBox
+import me.weishu.kernelsu.ui.component.miuix.GlassMenuButton
+import me.weishu.kernelsu.ui.component.miuix.GlassSearchButton
 import me.weishu.kernelsu.ui.component.miuix.SearchPager
+import me.weishu.kernelsu.ui.component.miuix.searchPageModifier
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.theme.LocalModuleDescriptionMaxLines
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
-import me.weishu.kernelsu.ui.util.BlurredBar
+import me.weishu.kernelsu.ui.util.LocalPageBackdrop
 import me.weishu.kernelsu.ui.util.getFileName
+import me.weishu.kernelsu.ui.util.horizontalOnly
+import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.reboot
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
+import me.weishu.kernelsu.ui.util.rememberTopBarOverlap
+import me.weishu.kernelsu.ui.util.shouldShowSplitPane
+import me.weishu.kernelsu.ui.util.verticalOnly
+import me.weishu.kernelsu.ui.util.withContentPadding
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.DropdownImpl
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
-import top.yukonga.miuix.kmp.basic.FloatingActionButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SnackbarDuration
@@ -138,24 +125,29 @@ import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.SnackbarResult
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassDialog
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
+import top.yukonga.miuix.kmp.glass.GlassFloatingActionButtonDefaults
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Download
-import top.yukonga.miuix.kmp.icon.extended.Sort
-import top.yukonga.miuix.kmp.icon.extended.Undo
-import top.yukonga.miuix.kmp.icon.extended.UploadCloud
-import top.yukonga.miuix.kmp.overlay.OverlayDialog
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Download
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.icon.symbol.Undo
+import top.yukonga.miuix.kmp.icon.symbol.UploadCloud
+import top.yukonga.miuix.kmp.symbol.toImageVector
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-/** Miuix 风格的模块页实现，与 Material 版共用 uiState/actions，仅视觉层不同。 */
 @SuppressLint("StringFormatInvalid", "LocalContextGetResourceValueCall")
 @Composable
 fun ModulePagerMiuix(
@@ -170,10 +162,8 @@ fun ModulePagerMiuix(
 
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
-    val density = LocalDensity.current
     val enableBlur = LocalEnableBlur.current
 
-    // 多选安装时用于拼出“将安装以下模块”的提示，占位符由代码填入文件名
     val installPromptWithName = stringResource(R.string.module_install_prompt_with_name, "%s")
     val confirmDialog = rememberConfirmDialog(
         onConfirm = {
@@ -193,10 +183,6 @@ fun ModulePagerMiuix(
     )
 
     val scrollBehavior = MiuixScrollBehavior()
-    // 顶栏折叠时同步收缩搜索栏上边距，避免展开状态下留白过多
-    val dynamicTopPadding by remember {
-        derivedStateOf { 12.dp * (1f - scrollBehavior.state.collapsedFraction) }
-    }
 
     val shortcutState = rememberModuleShortcutState(context)
     val showShortcutDialog = remember { mutableStateOf(false) }
@@ -222,7 +208,6 @@ fun ModulePagerMiuix(
     }
 
     val scope = rememberCoroutineScope()
-    // 新的重启提示要覆盖旧的，保存 Job 以便主动取消
     val snackbarJob = remember { mutableStateOf<Job?>(null) }
     ObserveAsEvents(moduleEvent) { event ->
         when (event) {
@@ -250,7 +235,6 @@ fun ModulePagerMiuix(
         }
     }
 
-    // 长按动作/WebUI 按钮时先绑定模块，再选中类型并打开编辑对话框
     fun onModuleAddShortcut(module: Module, type: ShortcutType) {
         shortcutState.bindModule(module)
         shortcutState.selectType(type)
@@ -258,231 +242,169 @@ fun ModulePagerMiuix(
     }
 
     val listState = rememberLazyListState()
-    // 下拉刷新计数只用于触发“回到顶部”，不参与数据请求
     val refreshTick = remember { mutableIntStateOf(0) }
 
     val backdrop = rememberBlurBackdrop(enableBlur)
-    val blurActive = backdrop != null
-    // 模糊生效时顶栏需透明，让背景层透出
-    val barColor = if (blurActive) Color.Transparent else colorScheme.surface
 
-    Scaffold(
-        topBar = {
-            BlurredBar(backdrop) {
-                searchStatus.TopAppBarAnim(backgroundColor = barColor) {
-                    TopAppBar(
-                        color = barColor,
-                        title = stringResource(R.string.module),
-                        actions = {
-                            Box {
-                                val showTopPopup = remember { mutableStateOf(false) }
-                                IconButton(
-                                    onClick = { showTopPopup.value = true },
-                                    holdDownState = showTopPopup.value
-                                ) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Sort,
-                                        tint = colorScheme.onSurface,
-                                        contentDescription = null
-                                    )
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = searchStatus.searchPageModifier(),
+            topBar = {
+                val overlap = rememberTopBarOverlap(listState, scrollBehavior, !uiState.magiskInstalled && modules.isNotEmpty())
+                GlassTopAppBar(
+                    contentModifier = Modifier.glassSearchBarTransition(searchStatus.shouldExpand(), enableBlur) { 1f }.miuixPageTopBarInsets(),
+                    defaultWindowInsetsPadding = false,
+                    expandable = !shouldShowSplitPane(),
+                    titleAlpha = LocalRailTitleAlpha.current,
+                    centerObstructionStart = LocalRailCenterObstructionStart.current(),
+                    backdrop = backdrop,
+                    progressiveBlur = true,
+                    title = stringResource(R.string.module),
+                    actions = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!uiState.magiskInstalled) {
+                                GlassSearchButton(searchStatus.label) {
+                                    actions.onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDED))
                                 }
-                                OverlayListPopup(
-                                    show = showTopPopup.value,
-                                    popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                                    alignment = PopupPositionProvider.Align.TopEnd,
-                                    onDismissRequest = {
-                                        showTopPopup.value = false
+                            }
+                            GlassMenuButton(
+                                icon = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                contentDescription = stringResource(R.string.menu_sort),
+                            ) { dismiss ->
+                                GlassPopupItem(
+                                    text = stringResource(R.string.module_sort_action_first),
+                                    selected = uiState.sortActionFirst,
+                                    onClick = {
+                                        actions.onToggleSortActionFirst()
+                                        dismiss()
                                     },
-                                    content = {
-                                        ListPopupColumn {
-                                            DropdownImpl(
-                                                text = stringResource(R.string.module_sort_action_first),
-                                                optionSize = 2,
-                                                isSelected = uiState.sortActionFirst,
-                                                onSelectedIndexChange = {
-                                                    actions.onToggleSortActionFirst()
-                                                    showTopPopup.value = false
-                                                },
-                                                index = 0
-                                            )
-                                            DropdownImpl(
-                                                text = stringResource(R.string.module_sort_enabled_first),
-                                                optionSize = 2,
-                                                isSelected = uiState.sortEnabledFirst,
-                                                onSelectedIndexChange = {
-                                                    actions.onToggleSortEnabledFirst()
-                                                    showTopPopup.value = false
-                                                },
-                                                index = 1
-                                            )
-                                        }
-                                    }
+                                )
+                                GlassPopupItem(
+                                    text = stringResource(R.string.module_sort_enabled_first),
+                                    selected = uiState.sortEnabledFirst,
+                                    onClick = {
+                                        actions.onToggleSortEnabledFirst()
+                                        dismiss()
+                                    },
                                 )
                             }
-                        },
-                        navigationIcon = {
-                            IconButton(
-                                onClick = actions.onOpenRepo,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Download,
-                                    tint = colorScheme.onSurface,
-                                    contentDescription = null
-                                )
-                            }
-                        },
-                        scrollBehavior = scrollBehavior,
-                        bottomContent = {
-                            Box(
-                                modifier = Modifier
-                                    .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
-                                    .onGloballyPositioned { coordinates ->
-                                        with(density) {
-                                            val newOffsetY = coordinates.positionInWindow().y.toDp()
-                                            if (searchStatus.offsetY != newOffsetY) {
-                                                actions.onSearchStatusChange(searchStatus.copy(offsetY = newOffsetY))
-                                            }
-                                        }
-                                    }
-                                    .then(
-                                        if (searchStatus.isCollapsed()) {
-                                            Modifier.pointerInput(Unit) {
-                                                detectTapGestures {
-                                                    actions.onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDING))
-                                                }
-                                            }
-                                        } else Modifier,
-                                    ),
-                            ) {
-                                SearchBarFake(searchStatus.label, dynamicTopPadding)
-                            }
+                        }
+                    },
+                    navigationIcon = {
+                        GlassIconButton(
+                            onClick = actions.onOpenRepo,
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(28.dp),
+                                imageVector = MiuixIcons.Symbol.Download.toImageVector(),
+                                tint = colorScheme.onSurface,
+                                contentDescription = null
+                            )
+                        }
+                    },
+                    scrollBehavior = scrollBehavior,
+                    isContentScrolled = overlap.value,
+                    backgroundAlpha = { if (overlap.value) 1f else 0f },
+                )
+            },
+            floatingActionButton = {
+                if (uiState.installButtonVisible) {
+                    val moduleInstall = stringResource(id = R.string.module_install)
+                    val confirmTitle = stringResource(R.string.module)
+                    var zipUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
+                    val confirmDialog = rememberConfirmDialog(
+                        onConfirm = {
+                            actions.onOpenFlash(zipUris)
                         }
                     )
-                }
-            }
-        },
-        floatingActionButton = {
-            if (uiState.installButtonVisible) {
-                val moduleInstall = stringResource(id = R.string.module_install)
-                val confirmTitle = stringResource(R.string.module)
-                // 多选时先暂存 uris，等用户在确认框中确认后再统一进入刷写流程
-                var zipUris by remember { mutableStateOf<List<Uri>>(emptyList()) }
-                val confirmDialog = rememberConfirmDialog(
-                    onConfirm = {
-                        actions.onOpenFlash(zipUris)
-                    }
-                )
-                val selectZipLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.StartActivityForResult()
-                ) { activityResult ->
-                    val uris = mutableListOf<Uri>()
-                    if (activityResult.resultCode != RESULT_OK) {
-                        return@rememberLauncherForActivityResult
-                    }
-                    val data = activityResult.data ?: return@rememberLauncherForActivityResult
-                    val clipData = data.clipData
-
-                    if (clipData != null) {
-                        for (i in 0 until clipData.itemCount) {
-                            clipData.getItemAt(i)?.uri?.let { uris.add(it) }
+                    val selectZipLauncher = rememberLauncherForActivityResult(
+                        contract = ActivityResultContracts.StartActivityForResult()
+                    ) { activityResult ->
+                        val uris = mutableListOf<Uri>()
+                        if (activityResult.resultCode != RESULT_OK) {
+                            return@rememberLauncherForActivityResult
                         }
+                        val data = activityResult.data ?: return@rememberLauncherForActivityResult
+                        val clipData = data.clipData
+
+                        if (clipData != null) {
+                            for (i in 0 until clipData.itemCount) {
+                                clipData.getItemAt(i)?.uri?.let { uris.add(it) }
+                            }
+                        } else {
+                            data.data?.let { uris.add(it) }
+                        }
+
+                        if (uris.size == 1) {
+                            actions.onOpenFlash(listOf(uris.first()))
+                        } else if (uris.size > 1) {
+                            // multiple files selected
+                            zipUris = uris
+                            val moduleNames = uris.mapIndexed { index, uri -> "\n${index + 1}. ${uri.getFileName(context)}" }.joinToString("")
+                            val confirmContent = installPromptWithName.format(moduleNames)
+                            confirmDialog.showConfirm(
+                                title = confirmTitle,
+                                content = confirmContent
+                            )
+                        }
+                    }
+                    GlassFloatingActionButton(
+                        backdrop = backdrop,
+                        modifier = Modifier
+                            .padding(bottom = bottomInnerPadding + 20.dp, end = 20.dp),
+                        onClick = {
+                            // Select the zip files to install
+                            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                                type = "application/zip"
+                                putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                            }
+                            selectZipLauncher.launch(intent)
+                        },
+                        content = {
+                            Icon(
+                                Icons.Rounded.Add,
+                                moduleInstall,
+                                modifier = Modifier.size(28.dp),
+                                tint = colorScheme.onPrimary
+                            )
+                        },
+                    )
+                }
+            },
+            popupHost = {},
+            snackbarHost = {
+                SnackbarHost(
+                    state = snackbarHostState,
+                    modifier = if (uiState.installButtonVisible) {
+                        Modifier
                     } else {
-                        data.data?.let { uris.add(it) }
-                    }
-
-                    if (uris.size == 1) {
-                        actions.onOpenFlash(listOf(uris.first()))
-                    } else if (uris.size > 1) {
-                        // multiple files selected
-                        zipUris = uris
-                        // 逐个列出待安装文件名，让用户确认批量安装范围
-                        val moduleNames = uris.mapIndexed { index, uri -> "\n${index + 1}. ${uri.getFileName(context)}" }.joinToString("")
-                        val confirmContent = installPromptWithName.format(moduleNames)
-                        confirmDialog.showConfirm(
-                            title = confirmTitle,
-                            content = confirmContent
-                        )
-                    }
-                }
-                FloatingActionButton(
-                    modifier = Modifier
-                        .padding(bottom = bottomInnerPadding + 20.dp, end = 20.dp)
-                        .border(0.05.dp, colorScheme.outline.copy(alpha = 0.5f), CircleShape),
-                    shadowElevation = 0.dp,
-                    onClick = {
-                        // Select the zip files to install
-                        val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
-                            type = "application/zip"
-                            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                        }
-                        selectZipLauncher.launch(intent)
-                    },
-                    content = {
-                        Icon(
-                            Icons.Rounded.Add,
-                            moduleInstall,
-                            modifier = Modifier.size(40.dp),
-                            tint = colorScheme.onPrimary
-                        )
+                        // No FAB slot to stack above: keep the snackbar clear of the main bottom bar.
+                        Modifier.padding(bottom = bottomInnerPadding + 20.dp)
                     },
                 )
-            }
-        },
-        popupHost = {
-            // 搜索使用独立浮层，复用 ModuleList 但内容内边距按键盘高度收缩
-            searchStatus.SearchPager(
-                onSearchStatusChange = actions.onSearchStatusChange,
-                defaultResult = {},
-                searchBarTopPadding = dynamicTopPadding,
-            ) {
-                val imeBottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-                ModuleList(
+            },
+            contentWindowInsets = miuixPageHorizontalInsets()
+        ) { scaffoldPadding ->
+            if (uiState.magiskInstalled) {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .overScrollVertical(),
-                    modules = uiState.searchResults,
-                    updateInfoMap = uiState.updateInfo,
-                    actions = actions,
-                    onModuleAddShortcut = ::onModuleAddShortcut,
-                    contentPadding = PaddingValues(
-                        top = 6.dp,
-                        start = 0.dp,
-                        end = 0.dp,
-                        bottom = maxOf(bottomInnerPadding, imeBottomPadding),
-                    ),
-                )
+                        .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                        .windowInsetsPadding(miuixPageHorizontalInsets())
+                        .overScrollTopAppBar(scrollBehavior)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection)
+                        .verticalScroll(state = rememberScrollState(), overscrollEffect = null)
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        stringResource(R.string.module_magisk_conflict),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                return@Scaffold
             }
-        },
-        snackbarHost = {
-            SnackbarHost(
-                state = snackbarHostState,
-                modifier = if (uiState.installButtonVisible) {
-                    Modifier
-                } else {
-                    // No FAB slot to stack above: keep the snackbar clear of the main bottom bar.
-                    Modifier.padding(bottom = bottomInnerPadding + 20.dp)
-                },
-            )
-        },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
-    ) { innerPadding ->
-        // Magisk 共存冲突时只显示提示，避免用户继续安装导致启动失败
-        if (uiState.magiskInstalled) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    stringResource(R.string.module_magisk_conflict),
-                    textAlign = TextAlign.Center,
-                )
-            }
-            return@Scaffold
-        }
-        val layoutDirection = LocalLayoutDirection.current
-        searchStatus.SearchBox {
+            val innerPadding = scaffoldPadding.verticalOnly()
             val pullToRefreshState = rememberPullToRefreshState()
             val refreshTexts = listOf(
                 stringResource(R.string.refresh_pulling),
@@ -490,13 +412,13 @@ fun ModulePagerMiuix(
                 stringResource(R.string.refresh_refresh),
                 stringResource(R.string.refresh_complete),
             )
-            val contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 6.dp,
-                start = innerPadding.calculateStartPadding(layoutDirection),
-                end = innerPadding.calculateEndPadding(layoutDirection),
-                bottom = bottomInnerPadding + FloatingActionButtonDefaults.MinHeight + 20.dp + 12.dp,
+            val contentPadding = innerPadding.withContentPadding(
+                extraTop = 6.dp,
+                bottom = bottomInnerPadding + GlassFloatingActionButtonDefaults.Size + 20.dp + 12.dp,
             )
             PullToRefresh(
+                modifier = (if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                    .padding(scaffoldPadding.horizontalOnly()),
                 isRefreshing = uiState.isRefreshing,
                 pullToRefreshState = pullToRefreshState,
                 onRefresh = {
@@ -506,17 +428,14 @@ fun ModulePagerMiuix(
                 refreshTexts = refreshTexts,
                 contentPadding = contentPadding,
             ) {
-                // 首次加载期间不显示“空列表”，避免闪一下空态再出现数据
                 if (modules.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(
-                                top = innerPadding.calculateTopPadding(),
-                                start = innerPadding.calculateStartPadding(layoutDirection),
-                                end = innerPadding.calculateEndPadding(layoutDirection),
-                                bottom = bottomInnerPadding
-                            ),
+                            .overScrollTopAppBar(scrollBehavior)
+                            .nestedScroll(scrollBehavior.nestedScrollConnection)
+                            .verticalScroll(state = rememberScrollState(), overscrollEffect = null)
+                            .padding(innerPadding.withContentPadding(bottom = bottomInnerPadding)),
                         contentAlignment = Alignment.Center
                     ) {
                         // The refresh indicator doubles as the first-load hint;
@@ -530,7 +449,6 @@ fun ModulePagerMiuix(
                         }
                     }
                 } else {
-                    // 用最新值回调，避免排序/刷新后闭包仍持有旧列表
                     val latestModules = rememberUpdatedState(modules)
                     val latestRefreshing = rememberUpdatedState(uiState.isRefreshing)
                     ScrollToTopOnChange(
@@ -540,24 +458,38 @@ fun ModulePagerMiuix(
                         refreshTick.intValue,
                         isBusy = { latestRefreshing.value },
                     ) { latestModules.value }
-                    Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
-                        ModuleList(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .scrollEndHaptic()
-                                .overScrollVertical()
-                                .nestedScroll(scrollBehavior.nestedScrollConnection),
-                            modules = modules,
-                            updateInfoMap = uiState.updateInfo,
-                            actions = actions,
-                            onModuleAddShortcut = { module, type ->
-                                onModuleAddShortcut(module, type)
-                            },
-                            contentPadding = contentPadding,
-                            listState = listState,
-                        )
-                    }
+                    ModuleList(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .scrollEndHaptic()
+                            .overScrollTopAppBar(scrollBehavior)
+                            .nestedScroll(scrollBehavior.nestedScrollConnection),
+                        modules = modules,
+                        updateInfoMap = uiState.updateInfo,
+                        actions = actions,
+                        onModuleAddShortcut = { module, type ->
+                            onModuleAddShortcut(module, type)
+                        },
+                        contentPadding = contentPadding,
+                        listState = listState,
+                    )
                 }
+            }
+        }
+
+        if (!uiState.magiskInstalled) {
+            searchStatus.SearchPager(
+                onSearchStatusChange = actions.onSearchStatusChange,
+            ) { searchListState, searchPadding ->
+                ModuleList(
+                    listState = searchListState,
+                    modifier = Modifier.fillMaxSize(),
+                    modules = uiState.searchResults,
+                    updateInfoMap = uiState.updateInfo,
+                    actions = actions,
+                    onModuleAddShortcut = ::onModuleAddShortcut,
+                    contentPadding = searchPadding.withContentPadding(extraTop = 6.dp),
+                )
             }
         }
     }
@@ -577,7 +509,6 @@ fun ModulePagerMiuix(
     )
 }
 
-/** 快捷方式编辑对话框（Miuix）；与 Material 版共享 ModuleShortcutState 的行为。 */
 @Composable
 private fun ModuleShortcutDialog(
     show: Boolean,
@@ -589,8 +520,8 @@ private fun ModuleShortcutDialog(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val backdrop = LocalPageBackdrop.current
 
-    // 复制深链供用户自行创建入口；条件不足时静默失败
     fun copyShortcutUrl() {
         val url = shortcutState.buildShortcutUrl() ?: return
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
@@ -598,7 +529,8 @@ private fun ModuleShortcutDialog(
         Toast.makeText(context, resources.getString(R.string.module_shortcut_scheme_copied), Toast.LENGTH_SHORT).show()
     }
 
-    OverlayDialog(
+    GlassDialog(
+        backdrop = backdrop,
         show = show,
         title = stringResource(R.string.module_shortcut_title),
         onDismissRequest = onDismissRequest,
@@ -636,23 +568,25 @@ private fun ModuleShortcutDialog(
                     }
                 }
                 Row {
-                    TextButton(
+                    GlassDialogButton(
                         modifier = Modifier.weight(1f),
-                        text = stringResource(id = R.string.module_shortcut_icon_pick),
                         onClick = onPickShortcutIcon,
-                    )
+                    ) {
+                        Text(stringResource(id = R.string.module_shortcut_icon_pick), style = MiuixTheme.textStyles.button)
+                    }
                     AnimatedVisibility(
                         visible = shortcutState.iconUri != shortcutState.defaultShortcutIconUri,
                         enter = expandHorizontally() + slideInHorizontally(initialOffsetX = { it }),
                         exit = shrinkHorizontally() + slideOutHorizontally(targetOffsetX = { it }),
                         modifier = Modifier.align(Alignment.CenterVertically),
                     ) {
-                        IconButton(
+                        GlassIconButton(
+                            backdrop = backdrop,
                             onClick = shortcutState::resetIconToDefault,
                             modifier = Modifier.padding(start = 12.dp)
                         ) {
                             Icon(
-                                imageVector = MiuixIcons.Undo,
+                                imageVector = MiuixIcons.Symbol.Undo.toImageVector(),
                                 contentDescription = null,
                                 tint = colorScheme.onSurface,
                                 modifier = Modifier.size(28.dp),
@@ -660,48 +594,53 @@ private fun ModuleShortcutDialog(
                         }
                     }
                 }
-                TextField(
-                    value = shortcutState.name,
-                    onValueChange = shortcutState::updateName,
+                GlassTextField(
+                    state = shortcutState.nameField,
                     label = stringResource(id = R.string.module_shortcut_name_label)
                 )
                 if (shortcutState.hasExistingShortcut) {
-                    TextButton(
-                        text = stringResource(id = R.string.module_shortcut_delete),
+                    GlassDialogButton(
                         onClick = onDeleteShortcut,
                         modifier = Modifier.fillMaxWidth(),
-                    )
+                    ) {
+                        Text(stringResource(id = R.string.module_shortcut_delete), style = MiuixTheme.textStyles.button)
+                    }
                 }
-                TextButton(
-                    text = stringResource(id = R.string.module_shortcut_copy_scheme),
+                GlassDialogButton(
                     onClick = ::copyShortcutUrl,
                     modifier = Modifier.fillMaxWidth(),
-                )
+                ) {
+                    Text(stringResource(id = R.string.module_shortcut_copy_scheme), style = MiuixTheme.textStyles.button)
+                }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    TextButton(
-                        text = stringResource(id = android.R.string.cancel),
+                    GlassDialogButton(
                         onClick = onDismissRequest,
                         modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        text = if (shortcutState.hasExistingShortcut) {
-                            stringResource(id = R.string.module_update)
-                        } else {
-                            stringResource(id = android.R.string.ok)
-                        },
+                    ) {
+                        Text(stringResource(id = android.R.string.cancel), style = MiuixTheme.textStyles.button)
+                    }
+                    GlassDialogButton(
                         onClick = onConfirmShortcut,
-                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        role = GlassDialogButtonRole.Primary,
                         modifier = Modifier.weight(1f),
-                    )
+                    ) {
+                        Text(
+                            if (shortcutState.hasExistingShortcut) {
+                                stringResource(id = R.string.module_update)
+                            } else {
+                                stringResource(id = android.R.string.ok)
+                            },
+                            style = MiuixTheme.textStyles.button
+                        )
+                    }
                 }
             }
         }
     )
 }
 
-/** 模块列表（Miuix）；key 固定为模块 id，保证排序或增删时 item 状态与动画正确。 */
 @Composable
 private fun ModuleList(
     modifier: Modifier = Modifier,
@@ -716,9 +655,8 @@ private fun ModuleList(
     val scope = rememberCoroutineScope()
     LazyColumn(
         state = listState,
-        modifier = modifier.fillMaxHeight(),
+        modifier = modifier.focusRestorer().fillMaxHeight(),
         contentPadding = contentPadding,
-        // 关闭自带 overscroll，交由外层 overScrollVertical 统一处理
         overscrollEffect = null,
     ) {
         items(
@@ -726,7 +664,6 @@ private fun ModuleList(
             key = { it.id },
             contentType = { "module" }
         ) { module ->
-            // item 内容在协程回调中异步使用，必须读取最新模块快照而非组合时的旧值
             val currentModuleState = rememberUpdatedState(module)
             val moduleUpdateInfo = updateInfoMap[module.id] ?: ModuleUpdateInfo.Empty
             val content: @Composable () -> Unit = {
@@ -737,13 +674,11 @@ private fun ModuleList(
                         actions.onRequestUninstallConfirmation(currentModuleState.value)
                     },
                     onUndoUninstall = {
-                        // 撤销卸载会改写模块目录，需用加载框屏蔽重复点击
                         scope.launch {
                             loadingDialog.withLoading { actions.onUndoUninstallModule(module) }
                         }
                     },
                     onCheckChanged = { _: Boolean ->
-                        // 开关切换涉及脚本与目录操作，同样加加载态
                         scope.launch {
                             loadingDialog.withLoading {
                                 actions.onToggleModule(module)
@@ -776,7 +711,6 @@ private fun ModuleList(
     }
 }
 
-/** 单个模块卡片（Miuix）；布局与 Material 版一致，但使用 Miuix 组件与主题色。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ModuleItem(
@@ -791,16 +725,13 @@ fun ModuleItem(
     onOpenWebUi: () -> Unit
 ) {
     val secondaryContainer = colorScheme.secondaryContainer.copy(alpha = 0.8f)
-    // 深色模式下图标需要更高不透明度才清晰
     val actionIconTint = colorScheme.onSurface.copy(alpha = if (isInDarkTheme()) 0.7f else 0.9f)
     val updateBg = colorScheme.tertiaryContainer.copy(alpha = 0.6f)
     val updateTint = colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
-    // 只有拿到下载地址才展示更新按钮
     val hasUpdate = updateUrl.isNotEmpty()
     val textDecoration = if (module.remove) TextDecoration.LineThrough else null
     val hasDescription = module.description.isNotBlank()
     val maxLinesLimit = LocalModuleDescriptionMaxLines.current
-    // 以 id 为 key 保存展开状态，避免列表变化后状态错位
     var expanded by rememberSaveable(module.id) { mutableStateOf(false) }
 
     Card(
@@ -827,7 +758,6 @@ fun ModuleItem(
                 SubcomposeLayout { constraints ->
                     val spacingPx = 6.dp.roundToPx()
                     var nameTextLayout: TextLayoutResult? = null
-                    // 元模块标签需要与模块名同一行右对齐；先测量标签宽度再从名称可用宽度中扣除
                     val metaPlaceable = if (module.metamodule) {
                         subcompose("meta") {
                             Text(
@@ -897,7 +827,6 @@ fun ModuleItem(
                 }
             }
             Switch(
-                // 更新过程中禁止再次切换，避免状态互相覆盖
                 enabled = !module.update,
                 checked = module.enabled,
                 onCheckedChange = {
@@ -927,7 +856,6 @@ fun ModuleItem(
         )
 
         Row {
-            // 待卸载、已禁用或正在更新的模块不显示动作/WebUI 入口
             AnimatedVisibility(
                 visible = module.enabled && !module.remove && !module.update,
                 enter = fadeIn(),
@@ -1026,7 +954,7 @@ fun ModuleItem(
                     ) {
                         Icon(
                             modifier = Modifier.size(20.dp),
-                            imageVector = MiuixIcons.UploadCloud,
+                            imageVector = MiuixIcons.Symbol.UploadCloud.toImageVector(),
                             tint = updateTint,
                             contentDescription = stringResource(R.string.module_update),
                         )
@@ -1043,7 +971,6 @@ fun ModuleItem(
             IconButton(
                 minHeight = 35.dp,
                 minWidth = 35.dp,
-                // remove 为 true 时按钮表示撤销卸载，否则请求卸载
                 onClick = if (module.remove) onUndoUninstall else onUninstall,
                 backgroundColor = if (module.remove) {
                     secondaryContainer.copy(alpha = 0.8f)
@@ -1051,7 +978,6 @@ fun ModuleItem(
                     secondaryContainer
                 },
             ) {
-                // 有更新按钮时收窄内边距，让两个图标按钮在窄屏上仍能并排
                 val animatedPadding by animateDpAsState(
                     targetValue = if (!hasUpdate) 10.dp else 0.dp,
                     animationSpec = tween(durationMillis = 300)
@@ -1063,9 +989,9 @@ fun ModuleItem(
                     Icon(
                         modifier = Modifier.size(20.dp),
                         imageVector = if (module.remove) {
-                            MiuixIcons.Undo
+                            MiuixIcons.Symbol.Undo.toImageVector()
                         } else {
-                            MiuixIcons.Delete
+                            MiuixIcons.Symbol.Delete.toImageVector()
                         },
                         tint = actionIconTint,
                         contentDescription = null

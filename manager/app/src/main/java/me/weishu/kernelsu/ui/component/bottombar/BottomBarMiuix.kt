@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Cottage
-import androidx.compose.material.icons.rounded.Extension
-import androidx.compose.material.icons.rounded.Security
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
@@ -27,25 +25,25 @@ import me.weishu.kernelsu.ui.LocalMainPagerState
 import me.weishu.kernelsu.ui.component.FloatingBottomBar
 import me.weishu.kernelsu.ui.component.FloatingBottomBarItem
 import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBar
-import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBarBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
 import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.AppSettings
+import top.yukonga.miuix.kmp.icon.symbol.HomeScreen
+import top.yukonga.miuix.kmp.icon.symbol.OuterScreenApps
+import top.yukonga.miuix.kmp.icon.symbol.PrivacySecurity
+import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * Miuix 风格底部导航。可选择普通 NavigationBar 或液态玻璃悬浮底栏，
- * 后者由 [LocalEnableFloatingBottomBar] 控制，失焦/返回时仍需保持 [backdrop] 有效。
- *
- * 非完整功能版本不渲染任何内容，避免暴露不可用的入口。
- */
 @Composable
 fun BottomBarMiuix(
     blurBackdrop: LayerBackdrop?,
@@ -57,55 +55,42 @@ fun BottomBarMiuix(
     if (!fullFeatured) return
 
     val mainState = LocalMainPagerState.current
-    // 悬浮底栏及其模糊开关来自用户设置，切换后需要重组整条导航
     val enableFloatingBottomBar = LocalEnableFloatingBottomBar.current
-    val enableFloatingBottomBarBlur = LocalEnableFloatingBottomBarBlur.current
 
-    // 由枚举统一生成条目，保证底栏与侧栏的顺序/文案一致
     val items = BottomBarDestination.entries.map { destination ->
         NavigationItem(
             label = stringResource(destination.label),
             icon = destination.icon,
         )
     }
+    val guardedModifier = modifier.pointerInput(Unit) {
+        detectTapGestures { }
+    }
     if (!enableFloatingBottomBar) {
-        BlurredBar(blurBackdrop) {
-            NavigationBar(
-                modifier = modifier,
-                // 有模糊背景时用透明色让背景透出，否则用不透明表面色保证可读性
-                color = if (blurBackdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
-                content = {
-                    items.forEachIndexed { index, item ->
-                        NavigationBarItem(
-                            modifier = Modifier.weight(1f),
-                            icon = item.icon,
-                            label = item.label,
-                            selected = mainState.selectedPage == index,
-                            onClick = {
-                                mainState.animateToPage(index)
-                            },
-                            badge = navigationBadgeFor(index, navigationBadge),
-                        )
-                    }
-                }
-            )
-        }
+        GlassNavigationBar(
+            items = items.mapIndexed { index, item ->
+                GlassNavigationItem(
+                    icon = item.icon,
+                    label = item.label,
+                    badge = rememberNavigationBadge(index, navigationBadge),
+                )
+            },
+            selectedIndex = mainState.selectedPage,
+            onSelect = { mainState.animateToPage(it) },
+            backdrop = blurBackdrop.takeIf { isRuntimeShaderSupported() },
+            modifier = guardedModifier.padding(horizontal = 24.dp).widthIn(max = 400.dp),
+        )
     } else {
-        // 悬浮底栏需要给系统手势条留空间：有导航栏 inset 时叠加 8dp，否则留 28dp 视觉间距
         val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             .let { inset -> if (inset != 0.dp) 8.dp + inset else 28.dp }
         FloatingBottomBar(
-            modifier = modifier
-                // 吞掉底栏区域的点击，避免穿透到下层列表
-                .pointerInput(Unit) {
-                    detectTapGestures { }
-                }
+            modifier = guardedModifier
                 .padding(start = 28.dp, end = 28.dp, bottom = bottomPadding),
             selectedIndex = mainState.selectedPage,
             onSelected = { mainState.animateToPage(it) },
             backdrop = backdrop,
             tabsCount = items.size,
-            isBlurEnabled = enableFloatingBottomBarBlur,
+            isBlurEnabled = isRuntimeShaderSupported(),
         ) { activateTab ->
             items.forEachIndexed { index, item ->
                 FloatingBottomBarItem(
@@ -143,24 +128,23 @@ fun BottomBarMiuix(
     }
 }
 
-/**
- * 底部导航的目标页枚举。ordinal 与 Pager 页索引一一对应，
- * 新增/调整顺序会直接影响 [badgeFor] 与导航高亮，需同步修改。
- */
 enum class BottomBarDestination(
     @get:StringRes val label: Int,
     val icon: ImageVector,
 ) {
-    Home(R.string.home, Icons.Rounded.Cottage),
-    SuperUser(R.string.superuser, Icons.Rounded.Security),
-    Module(R.string.module, Icons.Rounded.Extension),
-    Setting(R.string.settings, Icons.Rounded.Settings)
+    Home(R.string.home, MiuixIcons.Symbol.HomeScreen.toImageVector()),
+    SuperUser(R.string.superuser, MiuixIcons.Symbol.PrivacySecurity.toImageVector()),
+    Module(R.string.module, MiuixIcons.Symbol.OuterScreenApps.toImageVector(weight = SymbolWeights.Max)),
+    Setting(R.string.settings, MiuixIcons.Symbol.AppSettings.toImageVector())
 }
 
-/**
- * 把 [badgeFor] 的结果转成可组合的角标内容。
- * [floating] 为 true 时使用容器色，适配悬浮底栏中的反色绘制。
- */
+@Composable
+internal fun rememberNavigationBadge(index: Int, state: NavigationBadgeState): (@Composable () -> Unit)? {
+    if (index != BottomBarDestination.SuperUser.ordinal && index != BottomBarDestination.Module.ordinal) return null
+    val currentState by rememberUpdatedState(state)
+    return remember(index) { { navigationBadgeFor(index, currentState)?.invoke() } }
+}
+
 internal fun navigationBadgeFor(
     index: Int,
     state: NavigationBadgeState,
@@ -178,7 +162,6 @@ internal fun navigationBadgeFor(
 
         BadgeTone.Accent -> {
             {
-                // 悬浮模式下内容会被反色绘制，需换成 primaryContainer 组合避免对比度不足
                 Badge(
                     containerColor = if (floating) MiuixTheme.colorScheme.primaryContainer else MiuixTheme.colorScheme.primary,
                     contentColor = if (floating) MiuixTheme.colorScheme.onPrimaryContainer else MiuixTheme.colorScheme.onPrimary,

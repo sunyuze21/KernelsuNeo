@@ -62,7 +62,7 @@ class WebUIActivity : ComponentActivity() {
             // 监听设置变化：颜色相关键刷新主题，ui_mode 切换 Miuix/Material。
             DisposableEffect(prefs) {
                 val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-                    if (key in listOf("color_mode", "key_color", "color_style", "color_spec")) {
+                    if (key in listOf("color_mode", "key_color", "color_style", "color_spec", "miuix_pure_black")) {
                         appSettings = ThemeController.getAppSettings()
                     } else if (key == "ui_mode") {
                         uiModeValue = settingsRepo.uiMode

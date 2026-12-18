@@ -1,6 +1,8 @@
 package me.weishu.kernelsu.data.model
 
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
 import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
 import me.weishu.kernelsu.Natives
@@ -9,6 +11,22 @@ import me.weishu.kernelsu.Natives
 const val WEBVIEW_ZYGOTE_UID = 1053
 /** WebView Zygote 在内核 profile 中使用的 key（而非包名）。 */
 const val WEBVIEW_ZYGOTE_PROFILE_KEY = "webview_zygote"
+
+class InstalledPackage(
+    val packageInfo: PackageInfo,
+    val applicationInfo: ApplicationInfo,
+    pm: PackageManager,
+) {
+    val packageName: String get() = packageInfo.packageName
+    val uid: Int get() = applicationInfo.uid
+    val label: String by lazy { applicationInfo.loadLabel(pm).toString() }
+}
+
+data class AppList(
+    val webUIPackages: List<InstalledPackage>,
+    val suApps: List<AppInfo>,
+    val userIds: List<Int>,
+)
 
 /**
  * SuperUser 列表中的一行：应用信息 + 其内核 profile。

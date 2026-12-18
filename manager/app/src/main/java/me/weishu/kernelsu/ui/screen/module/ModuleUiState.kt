@@ -2,9 +2,9 @@ package me.weishu.kernelsu.ui.screen.module
 
 import android.net.Uri
 import androidx.compose.runtime.Immutable
-import me.weishu.kernelsu.data.registry.ExpectedFile
 import me.weishu.kernelsu.data.model.Module
 import me.weishu.kernelsu.data.model.ModuleUpdateInfo
+import me.weishu.kernelsu.data.registry.ExpectedFile
 import me.weishu.kernelsu.ui.component.SearchStatus
 
 /** 模块页需要用户二次确认的操作请求；确认前不产生任何副作用。 */
@@ -55,6 +55,7 @@ sealed interface ModuleEffect {
 @Immutable
 data class ModuleUiState(
     val isRefreshing: Boolean = false,
+    // True after a successful read, including a valid empty module list.
     val hasLoaded: Boolean = false,
     /** 已加载的全部模块，未经搜索与排序。 */
     val modules: List<Module> = emptyList(),
@@ -86,7 +87,7 @@ data class ModuleActions(
     val onSearchStatusChange: (SearchStatus) -> Unit,
     val onSearchTextChange: (String) -> Unit,
     val onClearSearch: () -> Unit,
-    val onRequestUpdateConfirmation: (Module, ModuleUpdateInfo) -> Unit,
+    val onRequestUpdateConfirmation: suspend (Module, ModuleUpdateInfo) -> Unit,
     val onRequestUninstallConfirmation: (Module) -> Unit,
     val onDismissConfirmRequest: () -> Unit,
     val onConfirmUpdate: (ModuleConfirmRequest.Update) -> Unit,

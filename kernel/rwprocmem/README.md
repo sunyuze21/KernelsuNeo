@@ -22,7 +22,7 @@ struct ksu_set_process_root_cmd {
 };
 
 static const __u32 KSU_IOCTL_SET_PROCESS_ROOT =
-    _IOW('K', 23, struct ksu_set_process_root_cmd);
+    _IOW('K', 26, struct ksu_set_process_root_cmd);
 ```
 
 内核侧权限为 `only_root`，即调用进程的 uid 必须是 0。

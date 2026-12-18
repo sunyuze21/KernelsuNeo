@@ -72,7 +72,6 @@ class MainActivityViewModel(
             pageScale = settingRepo.pageScale,
             enableBlur = settingRepo.enableBlur,
             enableFloatingBottomBar = settingRepo.enableFloatingBottomBar,
-            enableFloatingBottomBarBlur = settingRepo.enableFloatingBottomBarBlur,
             enableNavigationBadge = settingRepo.enableNavigationBadge,
             enableSwipeDismiss = settingRepo.enableSwipeDismiss,
             pagerInterceptionMode = settingRepo.pagerInterceptionMode,
@@ -85,6 +84,7 @@ class MainActivityViewModel(
         // 需要监听的偏好 key 白名单，新增界面设置时须同步添加，否则改动不会即时生效
         val observedKeys = setOf(
             "color_mode",
+            "miuix_pure_black",
             "key_color",
             "color_style",
             "color_spec",
@@ -92,7 +92,6 @@ class MainActivityViewModel(
             "module_description_max_lines",
             "enable_blur",
             "enable_floating_bottom_bar",
-            "enable_floating_bottom_bar_blur",
             "enable_navigation_badge",
             "enable_swipe_dismiss",
             "pager_interception_mode",

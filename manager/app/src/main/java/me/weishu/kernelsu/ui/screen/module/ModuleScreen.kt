@@ -37,27 +37,20 @@ import me.weishu.kernelsu.ui.util.module.Shortcut
 import me.weishu.kernelsu.ui.viewmodel.ModuleViewModel
 import me.weishu.kernelsu.ui.webui.WebUIActivity
 
-/**
- * 模块页入口：组装 ViewModel、生命周期刷新与全部回调，再按主题分发给 Material/Miuix 实现。
- *
- * 该 Composable 只做状态编排，不持有列表 UI；两套皮肤共享同一份 actions，
- * 避免逻辑分叉。isCurrentPage 用于区分当前可见页，避免在后台页触发刷新。
- */
 @Composable
 fun ModulePager(
     bottomInnerPadding: Dp,
     isCurrentPage: Boolean = true,
+    viewModel: ModuleViewModel = viewModel(),
 ) {
     val uiMode = LocalUiMode.current
     val navigator = LocalNavigator.current
     val context = LocalContext.current
     val resource = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val viewModel = viewModel<ModuleViewModel>()
     val scope = rememberCoroutineScope()
     val rawUiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    // WebUI 返回后模块自身状态可能被改写，因此回到页面时无条件重新读取列表
     val webUILauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { viewModel.fetchModuleList(resort = false) }
@@ -66,42 +59,33 @@ fun ModulePager(
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { /* Download works regardless of result */ }
-    // 用 rememberUpdatedState 保证回调里读到的是最新页码状态，而不是首次组合时的值
     val latestIsCurrentPage by rememberUpdatedState(isCurrentPage)
     val initialResumeHandled = rememberSaveable { mutableStateOf(false) }
+    var notificationPermissionRequested by rememberSaveable { mutableStateOf(false) }
 
-    // hasActivated 防止页面切回前台时重复初始化偏好与申请权限，只需一次
-    var hasActivated by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(isCurrentPage) {
+    LaunchedEffect(isCurrentPage, viewModel) {
         if (isCurrentPage) {
-            if (!hasActivated) {
-                hasActivated = true
-                viewModel.refreshEnvironmentState()
-                viewModel.initializePreferences()
-                val state = viewModel.uiState.value
-                if (!state.hasLoaded && !state.isRefreshing) {
-                    viewModel.fetchModuleList()
-                }
-                if (Build.VERSION.SDK_INT >= 33) {
-                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
+            viewModel.refreshEnvironmentState()
+            viewModel.initializePreferences()
+            val state = viewModel.uiState.value
+            if (!state.hasLoaded && !state.isRefreshing) {
+                viewModel.fetchModuleList()
             }
-        } else if (!rawUiState.searchStatus.isCollapsed()) {
-            // 离开页面时收起搜索，避免下次进入仍停留在过滤结果上
-            viewModel.updateSearchStatus(rawUiState.searchStatus.copy(searchText = "", current = SearchStatus.Status.COLLAPSED))
+            if (Build.VERSION.SDK_INT >= 33 && !notificationPermissionRequested) {
+                notificationPermissionRequested = true
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } else {
+            viewModel.dismissConfirmRequest()
+            if (!rawUiState.searchStatus.isCollapsed()) {
+                viewModel.updateSearchStatus(rawUiState.searchStatus.copy(searchText = "", current = SearchStatus.Status.COLLAPSED))
+            }
         }
     }
 
-    // 首次恢复只记录标记；之后的恢复才刷新，避免首帧重复请求
     LifecycleResumeEffect(Unit) {
         if (initialResumeHandled.value && latestIsCurrentPage) {
-            val state = viewModel.uiState.value
-            if (!state.isRefreshing) {
-                viewModel.fetchModuleList(
-                    checkUpdate = !state.hasLoaded || viewModel.isNeedRefresh,
-                    resort = !state.hasLoaded || viewModel.isNeedRefresh,
-                )
-            }
+            viewModel.refreshOnResume()
         }
         initialResumeHandled.value = true
         onPauseOrDispose {}
@@ -109,7 +93,7 @@ fun ModulePager(
 
     val actions = ModuleActions(
         onRefresh = {
-            viewModel.fetchModuleList(checkUpdate = true)
+            viewModel.fetchModuleList(updateCheck = ModuleViewModel.UpdateCheck.Force)
         },
         onSearchStatusChange = {
             viewModel.updateSearchStatus(it)
@@ -121,7 +105,12 @@ fun ModulePager(
             viewModel.updateSearchText("")
         },
         onRequestUpdateConfirmation = { module, updateInfo ->
-            viewModel.requestUpdateConfirmation(module, updateInfo)
+            if (rawUiState.installButtonVisible) {
+                viewModel.requestUpdateConfirmation(module, updateInfo)
+            } else {
+                val message = if (rawUiState.isSafeMode) R.string.safe_mode_module_disabled else R.string.module_magisk_conflict
+                viewModel.emitEffect(ModuleEffect.Toast(resource.getString(message)))
+            }
         },
         onRequestUninstallConfirmation = { module ->
             viewModel.requestUninstallConfirmation(module)
@@ -143,7 +132,6 @@ fun ModulePager(
                         )
                     },
                     onDownloaded = { uri ->
-                        // 页面已不在前台时不跳转刷写，否则会在错误页面弹出安装流程
                         if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
                             navigator.push(Route.Flash(FlashIt.FlashModules(listOf(uri))))
                             viewModel.markNeedRefresh()
@@ -168,7 +156,6 @@ fun ModulePager(
             viewModel.toggleSortEnabledFirst()
         },
         onOpenWebUi = { module ->
-            // WebUI 通过模块 id 构造私有 uri，由 WebUIActivity 解析出模块目录
             webUILauncher.launch(
                 Intent(context, WebUIActivity::class.java)
                     .setData(
@@ -210,7 +197,6 @@ fun ModulePager(
         },
     )
 
-    // 两套 UI 共用同一 uiState 与 actions，仅渲染层不同
     when (uiMode) {
         UiMode.Miuix -> ModulePagerMiuix(
             uiState = rawUiState,

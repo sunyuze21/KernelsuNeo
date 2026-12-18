@@ -2,16 +2,11 @@ package me.weishu.kernelsu.ui.screen.colorpalette
 
 import android.annotation.SuppressLint
 import android.os.Build
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,7 +34,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
@@ -67,23 +61,36 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.bottombar.useNavigationRail
 import me.weishu.kernelsu.ui.component.material.ExpressiveScaffold
@@ -94,18 +101,15 @@ import me.weishu.kernelsu.ui.component.material.SegmentedSwitchItem
 import me.weishu.kernelsu.ui.component.material.TonalCard
 import me.weishu.kernelsu.ui.component.material.TopBarBackButton
 import me.weishu.kernelsu.ui.component.material.expressiveTopAppBarColors
+import me.weishu.kernelsu.ui.theme.ColorButtonPalette
 import me.weishu.kernelsu.ui.theme.ColorMode
+import me.weishu.kernelsu.ui.theme.PaletteStyle
+import me.weishu.kernelsu.ui.theme.computeColorButtonPalette
 import me.weishu.kernelsu.ui.theme.keyColorOptions
-import me.weishu.kernelsu.ui.theme.rememberKernelSUColorScheme
+import me.weishu.kernelsu.ui.theme.resolveDefaultSeedColor
+import me.weishu.kernelsu.ui.theme.toColorButtonPalette
 import kotlin.math.roundToInt
 
-/**
- * 颜色设置页的 Material 3 实现。
- *
- * 布局以 [state] 为唯一数据源，所有修改通过 [actions] 回传；
- * 预览卡片与色块都按当前主题模式实时生成颜色方案，未保存的滑块值
- * 只保存在本地 Slider 状态中，松手后才写回，避免频繁持久化。
- */
 @Composable
 fun ColorPaletteScreenMaterial(
     state: ColorPaletteUiState,
@@ -114,11 +118,11 @@ fun ColorPaletteScreenMaterial(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val uiState = state.uiState
     val currentColorMode = state.currentColorMode
-    // 主色原始 ARGB 值，0 代表未指定、交由系统/默认取色
     val currentKeyColor = uiState.keyColor
     val colorStyle = state.currentPaletteStyle
     val colorSpec = state.currentColorSpec
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
 
     ExpressiveScaffold(
         topBar = {
@@ -136,9 +140,32 @@ fun ColorPaletteScreenMaterial(
     ) { paddingValues ->
         val navBars = WindowInsets.navigationBars.asPaddingValues()
         val captionBar = WindowInsets.captionBar.asPaddingValues()
-        // 系统模式需要结合当前是否深色主题来判断，AMOLED 则是独立的深色变体。
         val isDark = currentColorMode.isDark || currentColorMode.isSystem && isSystemInDarkTheme()
         val isAmoled = currentColorMode.isAmoled
+        val defaultSeed = remember(context, isDark) { resolveDefaultSeedColor(context, isDark) }
+        var swatches by remember { mutableStateOf<Map<Int, ColorButtonPalette>>(emptyMap()) }
+
+        LaunchedEffect(defaultSeed, isDark, isAmoled, colorStyle, colorSpec) {
+            swatches = withContext(Dispatchers.Default) {
+                coroutineScope {
+                    val seeds = ArrayList<Pair<Int, Color>>(keyColorOptions.size + 1).apply {
+                        add(0 to defaultSeed)
+                        keyColorOptions.forEach { add(it to Color(it)) }
+                    }
+                    seeds.map { [key, seed] ->
+                        async {
+                            key to computeColorButtonPalette(
+                                seedColor = seed,
+                                isDark = isDark,
+                                isAmoled = isAmoled,
+                                paletteStyle = colorStyle,
+                                colorSpec = colorSpec,
+                            )
+                        }
+                    }.awaitAll().toMap()
+                }
+            }
+        }
 
         LazyColumn(
             modifier = Modifier
@@ -148,13 +175,7 @@ fun ColorPaletteScreenMaterial(
             verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
             item {
-                ThemePreviewCard(
-                    keyColor = currentKeyColor,
-                    isDark = isDark,
-                    isAmoled = isAmoled,
-                    paletteStyle = colorStyle,
-                    colorSpec = colorSpec,
-                )
+                ThemePreviewCard()
             }
 
             item {
@@ -163,29 +184,20 @@ fun ColorPaletteScreenMaterial(
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    item {
+                    item(key = 0) {
                         ColorButtonMaterial(
-                            color = Color.Unspecified,
+                            palette = swatches[0],
                             isSelected = currentKeyColor == 0,
-                            isDark = isDark,
-                            isAmoled = isAmoled,
-                            paletteStyle = colorStyle,
-                            colorSpec = colorSpec,
                             onClick = {
-                                // 选择“默认”时用 0 作为哨兵值，避免与真实黑色冲突。
                                 actions.onSetKeyColor(0)
                             }
                         )
                     }
 
-                    items(keyColorOptions) { color ->
+                    items(keyColorOptions, key = { it }) { color ->
                         ColorButtonMaterial(
-                            color = Color(color),
+                            palette = swatches[color],
                             isSelected = currentKeyColor == color,
-                            isDark = isDark,
-                            isAmoled = isAmoled,
-                            paletteStyle = colorStyle,
-                            colorSpec = colorSpec,
                             onClick = {
                                 actions.onSetKeyColor(color)
                             }
@@ -195,7 +207,6 @@ fun ColorPaletteScreenMaterial(
             }
 
             item {
-                // 每个选项包成 list 以便后续按 4 个一组切分；AMOLED 与深色共用文案。
                 val options = listOf(
                     listOf(ColorMode.SYSTEM) to stringResource(R.string.settings_theme_mode_system),
                     listOf(ColorMode.LIGHT) to stringResource(R.string.settings_theme_mode_light),
@@ -214,7 +225,7 @@ fun ColorPaletteScreenMaterial(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween)
                         ) {
-                            rowOptions.forEachIndexed { index, (modes, label) ->
+                            rowOptions.forEachIndexed { index, [modes, label] ->
                                 ExpressiveToggleButton(
                                     checked = currentColorMode in modes,
                                     onCheckedChange = {
@@ -254,7 +265,6 @@ fun ColorPaletteScreenMaterial(
                     modifier = Modifier.padding(horizontal = 16.dp),
                     content = listOf(
                         {
-                            // 风格枚举名直接作为持久化字符串，顺序以库定义为准。
                             val styles = PaletteStyle.entries
                             SegmentedDropdownItem(
                                 icon = Icons.Rounded.Style,
@@ -267,13 +277,15 @@ fun ColorPaletteScreenMaterial(
                             )
                         },
                         {
-                            // Spec 版本同样以枚举名持久化；indexOf 失败时回退到首项。
-                            val specs = ColorSpec.SpecVersion.entries
+                            val isCmf = colorStyle == PaletteStyle.Cmf
+                            val specs = if (isCmf) listOf(ColorSpec.SpecVersion.SPEC_2026)
+                            else ColorSpec.SpecVersion.entries.filter { it != ColorSpec.SpecVersion.SPEC_2026 }
                             SegmentedDropdownItem(
                                 icon = Icons.Rounded.DesignServices,
                                 title = stringResource(R.string.settings_color_spec),
                                 items = specs.map { it.name },
                                 selectedIndex = specs.indexOf(colorSpec).coerceAtLeast(0),
+                                enabled = !isCmf,
                                 onItemSelected = { index ->
                                     actions.onSetColorSpec(specs[index].name)
                                 }
@@ -339,9 +351,8 @@ fun ColorPaletteScreenMaterial(
                                 items = listOf(
                                     stringResource(id = R.string.settings_pager_gesture_native),
                                     stringResource(id = R.string.settings_pager_gesture_cross_axis),
-                                    stringResource(id = R.string.settings_pager_gesture_ios_like),
                                 ),
-                                selectedIndex = uiState.pagerInterceptionMode.coerceIn(0, 2),
+                                selectedIndex = uiState.pagerInterceptionMode,
                                 onItemSelected = actions.onSetPagerInterceptionMode,
                             )
                         },
@@ -351,7 +362,6 @@ fun ColorPaletteScreenMaterial(
 
             item {
                 TonalCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    // 页面缩放范围 0.8~1.1，仅在拖动结束后持久化，避免抖动写入。
                     val sliderState = rememberSliderState(
                         value = uiState.pageScale,
                         trackRange = 0.8f..1.1f
@@ -394,6 +404,7 @@ fun ColorPaletteScreenMaterial(
 
                         Slider(
                             state = sliderState,
+                            onValueChange = { sliderState.value = it },
                             onValueChangeFinished = { actions.onSetPageScale(sliderState.value) },
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -403,7 +414,6 @@ fun ColorPaletteScreenMaterial(
 
             item {
                 TonalCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                    // 模块描述最多显示行数，1~5 行且步进为整数，故设置 steps=3。
                     val sliderState = rememberSliderState(
                         value = uiState.moduleDescriptionMaxLines.toFloat(),
                         steps = 3,
@@ -447,6 +457,7 @@ fun ColorPaletteScreenMaterial(
 
                         Slider(
                             state = sliderState,
+                            onValueChange = { sliderState.value = it },
                             onValueChangeFinished = {
                                 actions.onSetModuleDescriptionMaxLines(sliderState.value.roundToInt())
                             },
@@ -463,37 +474,15 @@ fun ColorPaletteScreenMaterial(
     }
 }
 
-/**
- * 主题预览卡片：按真实屏幕宽高比缩略展示首页配色效果。
- *
- * 预览会重新跑一次动态取色，因此 [keyColor]、[paletteStyle]、[colorSpec]
- * 必须与实际主题保持一致；使用屏幕比例是为了让横竖屏下的缩略形状可信。
- */
 @SuppressLint("ConfigurationScreenWidthHeight")
 @Composable
-private fun ThemePreviewCard(
-    keyColor: Int,
-    isDark: Boolean,
-    isAmoled: Boolean = false,
-    paletteStyle: PaletteStyle = PaletteStyle.TonalSpot,
-    colorSpec: ColorSpec.SpecVersion = ColorSpec.SpecVersion.SPEC_2025,
-) {
+private fun ThemePreviewCard() {
     val configuration = LocalConfiguration.current
-    // 用屏幕宽高比而非固定比例，保证预览与设备实际布局一致。
     val screenWidth = configuration.screenWidthDp.toFloat()
     val screenHeight = configuration.screenHeightDp.toFloat()
     val screenRatio = screenWidth / screenHeight
-    // 大屏/横屏会使用侧边导航栏，预览需切换成对应的骨架。
     val useRail = useNavigationRail(enableFloatingBottomBar = false)
-
-    // keyColor 为 0 时交给系统默认取色，不能传 Color(0) 变成纯黑。
-    val colorScheme = rememberKernelSUColorScheme(
-        seedColor = if (keyColor == 0) Color.Unspecified else Color(keyColor),
-        isDark = isDark,
-        isAmoled = isAmoled,
-        paletteStyle = paletteStyle,
-        colorSpec = colorSpec,
-    )
+    val colorScheme = MaterialTheme.colorScheme
 
     Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Surface(
@@ -527,7 +516,6 @@ private fun ThemePreviewCard(
                 }
 
                 BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                    // 高度不足时省略信息卡，避免预览被挤压变形。
                     val showInfoCard = maxHeight >= 72.dp
                     Column(
                         modifier = Modifier
@@ -602,105 +590,106 @@ private fun ThemePreviewCard(
     }
 }
 
-/**
- * 主色选择色块。
- *
- * 每个色块都独立生成配色方案并绘制上下半圆，让用户直接看到该主色
- * 在 Material 中的实际观感；选中态用对勾与缩放动画区分。
- */
 @Composable
 private fun ColorButtonMaterial(
-    color: Color,
+    palette: ColorButtonPalette?,
     isSelected: Boolean,
-    isDark: Boolean,
-    isAmoled: Boolean = false,
-    paletteStyle: PaletteStyle = PaletteStyle.TonalSpot,
-    colorSpec: ColorSpec.SpecVersion = ColorSpec.SpecVersion.SPEC_2025,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    val colorScheme = rememberKernelSUColorScheme(
-        seedColor = color,
-        isDark = isDark,
-        isAmoled = isAmoled,
-        paletteStyle = paletteStyle,
-        colorSpec = colorSpec,
-    )
+    val resolvedPalette = palette ?: if (isSelected) {
+        MaterialTheme.colorScheme.toColorButtonPalette()
+    } else {
+        null
+    }
+    val containerColor = resolvedPalette?.surfaceContainer ?: MaterialTheme.colorScheme.surfaceContainer
+    val contentAlphaState = animateFloatAsState(targetValue = if (resolvedPalette != null) 1f else 0f)
+    val selectedProgressState = animateFloatAsState(targetValue = if (isSelected) 1f else 0f)
+    val showCheck by remember { derivedStateOf { selectedProgressState.value > 0f } }
 
-    Surface(
-        onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-            onClick()
-        },
-        shape = RoundedCornerShape(20.dp),
-        color = colorScheme.surfaceContainer,
-        modifier = Modifier.size(72.dp)
+    Box(
+        modifier = Modifier
+            .size(72.dp)
+            .clip(RoundedCornerShape(20.dp))
+            .background(containerColor)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                onClick()
+            },
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.size(48.dp)) {
-                drawArc(
-                    color = colorScheme.primaryContainer,
-                    startAngle = 180f,
-                    sweepAngle = 180f,
-                    useCenter = true
-                )
-                drawArc(
-                    color = colorScheme.tertiaryContainer,
-                    startAngle = 0f,
-                    sweepAngle = 180f,
-                    useCenter = true
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val colors = resolvedPalette ?: return@Canvas
+            val alpha = contentAlphaState.value
+            if (alpha <= 0f) return@Canvas
+
+            val arcSize = 48.dp.toPx()
+            val arcOffset = Offset((size.width - arcSize) / 2f, (size.height - arcSize) / 2f)
+            val arcDim = Size(arcSize, arcSize)
+            drawArc(
+                color = colors.primaryContainer,
+                startAngle = 180f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = arcOffset,
+                size = arcDim,
+                alpha = alpha,
+            )
+            drawArc(
+                color = colors.tertiaryContainer,
+                startAngle = 0f,
+                sweepAngle = 180f,
+                useCenter = true,
+                topLeft = arcOffset,
+                size = arcDim,
+                alpha = alpha,
+            )
+
+            val progress = selectedProgressState.value.coerceIn(0f, 1f)
+            val outerScale = 1f + 0.1f * progress
+
+            val unselectedAlpha = (1f - progress) * alpha
+            if (unselectedAlpha > 0f) {
+                val unselectedScale = outerScale * (0.8f + 0.2f * (1f - progress))
+                drawCircle(
+                    color = colors.primary,
+                    radius = 10.dp.toPx() * unselectedScale,
+                    alpha = unselectedAlpha,
                 )
             }
 
-            // 选中时轻微放大，形成可感知的反馈但不改变点击热区。
-            val scale by animateFloatAsState(targetValue = if (isSelected) 1.1f else 1.0f)
-            Box(
-                modifier = Modifier.graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                },
-                contentAlignment = Alignment.Center
-            ) {
-                AnimatedVisibility(
-                    visible = isSelected,
-                    enter = fadeIn() + scaleIn(initialScale = 0.8f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.8f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .border(2.dp, colorScheme.primary, CircleShape),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(CircleShape)
-                                .background(colorScheme.primary, CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = colorScheme.onPrimary,
-                                modifier = Modifier
-                                    .align(Alignment.Center)
-                                    .size(16.dp)
-                            )
-                        }
-                    }
-                }
-                AnimatedVisibility(
-                    visible = !isSelected,
-                    enter = fadeIn() + scaleIn(initialScale = 0.8f),
-                    exit = fadeOut() + scaleOut(targetScale = 0.8f)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(20.dp)
-                            .background(colorScheme.primary, CircleShape)
-                    )
-                }
+            val selectedAlpha = progress * alpha
+            if (selectedAlpha > 0f) {
+                val selectedScale = outerScale * (0.8f + 0.2f * progress)
+                drawCircle(
+                    color = colors.primary,
+                    radius = 27.dp.toPx() * selectedScale,
+                    style = Stroke(width = 2.dp.toPx() * selectedScale),
+                    alpha = selectedAlpha,
+                )
+                drawCircle(
+                    color = colors.primary,
+                    radius = 12.dp.toPx() * selectedScale,
+                    alpha = selectedAlpha,
+                )
             }
+        }
+
+        if (resolvedPalette != null && showCheck) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = resolvedPalette.onPrimary,
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer {
+                        val progress = selectedProgressState.value.coerceIn(0f, 1f)
+                        val s = (1f + 0.1f * progress) * (0.8f + 0.2f * progress)
+                        scaleX = s
+                        scaleY = s
+                        alpha = progress * contentAlphaState.value
+                    }
+            )
         }
     }
 }

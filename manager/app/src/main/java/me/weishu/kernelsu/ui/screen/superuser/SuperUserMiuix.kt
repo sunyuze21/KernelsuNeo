@@ -8,28 +8,17 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,24 +26,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -65,48 +47,51 @@ import androidx.compose.ui.unit.sp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.model.AppInfo
 import me.weishu.kernelsu.ui.component.AppIconImage
-import me.weishu.kernelsu.ui.component.ListPopupDefaults
 import me.weishu.kernelsu.ui.component.ScrollToTopOnChange
 import me.weishu.kernelsu.ui.component.SearchStatus
-import me.weishu.kernelsu.ui.component.miuix.SearchBarFake
-import me.weishu.kernelsu.ui.component.miuix.SearchBox
+import me.weishu.kernelsu.ui.component.bottombar.LocalRailCenterObstructionStart
+import me.weishu.kernelsu.ui.component.bottombar.LocalRailTitleAlpha
+import me.weishu.kernelsu.ui.component.bottombar.miuixPageHorizontalInsets
+import me.weishu.kernelsu.ui.component.bottombar.miuixPageTopBarInsets
+import me.weishu.kernelsu.ui.component.miuix.GlassMenuButton
+import me.weishu.kernelsu.ui.component.miuix.GlassSearchButton
 import me.weishu.kernelsu.ui.component.miuix.SearchPager
+import me.weishu.kernelsu.ui.component.miuix.searchPageModifier
 import me.weishu.kernelsu.ui.component.statustag.StatusTag
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
-import me.weishu.kernelsu.ui.util.BlurredBar
+import me.weishu.kernelsu.ui.util.horizontalOnly
+import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.ownerNameForUid
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.rememberTopBarOverlap
+import me.weishu.kernelsu.ui.util.shouldShowSplitPane
+import me.weishu.kernelsu.ui.util.verticalOnly
+import me.weishu.kernelsu.ui.util.withContentPadding
 import me.weishu.kernelsu.ui.viewmodel.AppSortType
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
+import top.yukonga.miuix.kmp.glass.glassSearchBarTransition
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowRight
-import top.yukonga.miuix.kmp.icon.extended.MoreCircle
-import top.yukonga.miuix.kmp.icon.extended.Notes
-import top.yukonga.miuix.kmp.icon.extended.Sort
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
+import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
+import top.yukonga.miuix.kmp.icon.symbol.MoreCircle
+import top.yukonga.miuix.kmp.icon.symbol.Notes
+import top.yukonga.miuix.kmp.icon.symbol.Sort1
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
-/**
- * Miuix 主题下的超级用户列表：搜索框嵌在顶栏下方，
- * 支持排序/过滤弹层、下拉刷新与 UID 分组展开。
- */
 @Composable
 fun SuperUserPagerMiuix(
     uiState: SuperUserUiState,
@@ -115,301 +100,112 @@ fun SuperUserPagerMiuix(
 ) {
     val searchStatus = uiState.searchStatus
     val enableBlur = LocalEnableBlur.current
-    val density = LocalDensity.current
 
     val scrollBehavior = MiuixScrollBehavior()
-    // 顶栏折叠时同步收缩搜索框上边距，保持视觉连贯
-    val dynamicTopPadding by remember {
-        derivedStateOf { 12.dp * (1f - scrollBehavior.state.collapsedFraction) }
-    }
+    val lazyListState = rememberLazyListState()
 
-    // 模糊开关开启且平台支持时才启用透明顶栏
     val backdrop = rememberBlurBackdrop(enableBlur)
-    val blurActive = backdrop != null
-    val barColor = if (blurActive) Color.Transparent else colorScheme.surface
 
-    Scaffold(
-        topBar = {
-            BlurredBar(backdrop) {
-                searchStatus.TopAppBarAnim(backgroundColor = barColor) {
-                    TopAppBar(
-                        color = barColor,
-                        title = stringResource(R.string.superuser),
-                        navigationIcon = {
-                            IconButton(
-                                onClick = actions.onOpenSulog,
-                            ) {
-                                Icon(
-                                    imageVector = MiuixIcons.Notes,
-                                    tint = colorScheme.onSurface,
-                                    contentDescription = stringResource(R.string.settings_sulog)
-                                )
+    Box(Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = searchStatus.searchPageModifier(),
+            topBar = {
+                val overlap = rememberTopBarOverlap(lazyListState, scrollBehavior)
+                GlassTopAppBar(
+                    contentModifier = Modifier.glassSearchBarTransition(searchStatus.shouldExpand(), enableBlur) { 1f }.miuixPageTopBarInsets(),
+                    defaultWindowInsetsPadding = false,
+                    expandable = !shouldShowSplitPane(),
+                    titleAlpha = LocalRailTitleAlpha.current,
+                    centerObstructionStart = LocalRailCenterObstructionStart.current(),
+                    backdrop = backdrop,
+                    progressiveBlur = true,
+                    title = stringResource(R.string.superuser),
+                    navigationIcon = {
+                        GlassIconButton(
+                            onClick = actions.onOpenSulog,
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(28.dp),
+                                imageVector = MiuixIcons.Symbol.Notes.toImageVector(),
+                                tint = colorScheme.onSurface,
+                                contentDescription = stringResource(R.string.settings_sulog)
+                            )
+                        }
+                    },
+                    actions = {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            GlassSearchButton(searchStatus.label) {
+                                actions.onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDED))
                             }
-                        },
-                        actions = {
-                            Box {
-                                val showSortPopup = remember { mutableStateOf(false) }
-                                OverlayListPopup(
-                                    show = showSortPopup.value,
-                                    popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                                    alignment = PopupPositionProvider.Align.TopEnd,
-                                    onDismissRequest = { showSortPopup.value = false },
-                                    content = {
-                                        ListPopupColumn {
-                                            // 排序项与“反向”共用 optionSize，分隔线不计入索引
-                                            val sortEntries = listOf(
-                                                AppSortType.NAME to R.string.sort_by_name,
-                                                AppSortType.PACKAGE_NAME to R.string.sort_by_package_name,
-                                                AppSortType.INSTALL_TIME to R.string.sort_by_install_time,
-                                                AppSortType.UPDATE_TIME to R.string.sort_by_update_time,
-                                            )
-                                            val sortConfig = uiState.sortConfig
-                                            val sortGroupSize = sortEntries.size + 1
-
-                                            sortEntries.forEachIndexed { index, (type, resId) ->
-                                                DropdownImpl(
-                                                    text = stringResource(resId),
-                                                    optionSize = sortGroupSize,
-                                                    isSelected = sortConfig.sortType == type,
-                                                    index = index,
-                                                    onSelectedIndexChange = {
-                                                        actions.onUpdateSortConfig(sortConfig.withType(type))
-                                                        showSortPopup.value = false
-                                                    }
-                                                )
-                                            }
-
-                                            HorizontalDivider(
-                                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
-                                                thickness = 1.5.dp,
-                                            )
-
-                                            DropdownImpl(
-                                                text = stringResource(R.string.sort_reverse),
-                                                optionSize = sortGroupSize,
-                                                isSelected = sortConfig.reversed,
-                                                index = sortEntries.size,
-                                                onSelectedIndexChange = {
-                                                    actions.onUpdateSortConfig(sortConfig.toggleReversed())
-                                                    showSortPopup.value = false
-                                                }
-                                            )
-                                        }
-                                    }
+                            GlassMenuButton(
+                                icon = MiuixIcons.Symbol.Sort1.toImageVector(),
+                                contentDescription = stringResource(R.string.menu_sort),
+                            ) { dismiss ->
+                                val sortEntries = listOf(
+                                    AppSortType.NAME to R.string.sort_by_name,
+                                    AppSortType.PACKAGE_NAME to R.string.sort_by_package_name,
+                                    AppSortType.INSTALL_TIME to R.string.sort_by_install_time,
+                                    AppSortType.UPDATE_TIME to R.string.sort_by_update_time,
                                 )
-
-                                IconButton(
-                                    onClick = { showSortPopup.value = true },
-                                    holdDownState = showSortPopup.value,
-                                ) {
-                                    Icon(
-                                        imageVector = MiuixIcons.Sort,
-                                        tint = colorScheme.onSurface,
-                                        contentDescription = stringResource(R.string.menu_sort)
+                                val sortConfig = uiState.sortConfig
+                                sortEntries.forEach { (type, resId) ->
+                                    GlassPopupItem(
+                                        text = stringResource(resId),
+                                        selected = sortConfig.sortType == type,
+                                        onClick = {
+                                            actions.onUpdateSortConfig(sortConfig.withType(type))
+                                            dismiss()
+                                        },
                                     )
                                 }
-                            }
-
-                            Box {
-                                val showTopPopup = remember { mutableStateOf(false) }
-                                OverlayListPopup(
-                                    show = showTopPopup.value,
-                                    popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                                    alignment = PopupPositionProvider.Align.TopEnd,
-                                    onDismissRequest = {
-                                        showTopPopup.value = false
-                                    },
-                                    content = {
-                                        // 只有多用户设备才提供“仅主用户应用”过滤
-                                        val isMultiUser = uiState.userIds.size > 1
-                                        val size = if (isMultiUser) 2 else 1
-                                        ListPopupColumn {
-                                            DropdownImpl(
-                                                text = stringResource(R.string.show_system_apps),
-                                                isSelected = uiState.showSystemApps,
-                                                optionSize = size,
-                                                onSelectedIndexChange = {
-                                                    actions.onToggleShowSystemApps()
-                                                    showTopPopup.value = false
-                                                },
-                                                index = 0
-                                            )
-                                            if (isMultiUser) {
-                                                DropdownImpl(
-                                                    text = stringResource(R.string.show_only_primary_user_apps),
-                                                    isSelected = uiState.showOnlyPrimaryUserApps,
-                                                    optionSize = size,
-                                                    onSelectedIndexChange = {
-                                                        actions.onToggleShowOnlyPrimaryUserApps()
-                                                        showTopPopup.value = false
-                                                    },
-                                                    index = 1
-                                                )
-                                            }
-                                        }
-                                    }
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+                                    thickness = 1.5.dp,
                                 )
-                                IconButton(
+                                GlassPopupItem(
+                                    text = stringResource(R.string.sort_reverse),
+                                    selected = sortConfig.reversed,
                                     onClick = {
-                                        showTopPopup.value = true
+                                        actions.onUpdateSortConfig(sortConfig.toggleReversed())
+                                        dismiss()
                                     },
-                                    holdDownState = showTopPopup.value
-                                ) {
-                                    Icon(
-                                        imageVector = MiuixIcons.MoreCircle,
-                                        tint = colorScheme.onSurface,
-                                        contentDescription = null
+                                )
+                            }
+
+                            GlassMenuButton(
+                                icon = MiuixIcons.Symbol.MoreCircle.toImageVector(),
+                                contentDescription = stringResource(R.string.settings),
+                            ) { dismiss ->
+                                GlassPopupItem(
+                                    text = stringResource(R.string.show_system_apps),
+                                    selected = uiState.showSystemApps,
+                                    onClick = {
+                                        actions.onToggleShowSystemApps()
+                                        dismiss()
+                                    },
+                                )
+                                if (uiState.userIds.size > 1) {
+                                    GlassPopupItem(
+                                        text = stringResource(R.string.show_only_primary_user_apps),
+                                        selected = uiState.showOnlyPrimaryUserApps,
+                                        onClick = {
+                                            actions.onToggleShowOnlyPrimaryUserApps()
+                                            dismiss()
+                                        },
                                     )
                                 }
                             }
-                        },
-                        scrollBehavior = scrollBehavior,
-                        bottomContent = {
-                            Box(
-                                modifier = Modifier
-                                    .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
-                                    .onGloballyPositioned { coordinates ->
-                                        with(density) {
-                                            val newOffsetY = coordinates.positionInWindow().y.toDp()
-                                            if (searchStatus.offsetY != newOffsetY) {
-                                                actions.onSearchStatusChange(searchStatus.copy(offsetY = newOffsetY))
-                                            }
-                                        }
-                                    }
-                                    .then(
-                                        if (searchStatus.isCollapsed()) {
-                                            Modifier.pointerInput(Unit) {
-                                                detectTapGestures {
-                                                    actions.onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDING))
-                                                }
-                                            }
-                                        } else Modifier,
-                                    ),
-                            ) {
-                                SearchBarFake(searchStatus.label, dynamicTopPadding)
-                            }
                         }
-                    )
-                }
-            }
-        },
-        popupHost = {
-            // 搜索态下多应用分组默认展开，方便直接看到命中的包
-            val expandedSearchUids = remember { mutableStateOf(setOf<Int>()) }
-            LaunchedEffect(uiState.searchResults) {
-                expandedSearchUids.value = uiState.searchResults
-                    .filter { it.apps.size > 1 }
-                    .map { it.uid }
-                    .toSet()
-            }
-            searchStatus.SearchPager(
-                onSearchStatusChange = actions.onSearchStatusChange,
-                defaultResult = {
-                    val imeBottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-                    if (uiState.recentlyInstalledResults.isNotEmpty()) {
-                        LazyColumn(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .overScrollVertical(),
-                        ) {
-                            item {
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    text = stringResource(R.string.recently_installed),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = colorScheme.onSurfaceVariantSummary,
-                                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                                )
-                            }
-                            items(uiState.recentlyInstalledResults, key = { it.uid }, contentType = { "recent-group" }) { group ->
-                                Column {
-                                    GroupItem(
-                                        group = group,
-                                        onToggleExpand = {},
-                                    ) {
-                                        actions.onOpenProfile(group)
-                                    }
-                                    AnimatedVisibility(
-                                        visible = group.apps.size > 1,
-                                        enter = expandVertically() + fadeIn(),
-                                        exit = shrinkVertically() + fadeOut()
-                                    ) {
-                                        Column {
-                                            group.apps.forEach { app ->
-                                                SimpleAppItem(app = app)
-                                            }
-                                            Spacer(Modifier.height(6.dp))
-                                        }
-                                    }
-                                }
-                            }
-                            item {
-                                Spacer(Modifier.height(maxOf(bottomInnerPadding, imeBottomPadding)))
-                            }
-                        }
-                    }
-                },
-                searchBarTopPadding = dynamicTopPadding,
-            ) {
-                val imeBottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .overScrollVertical(),
-                ) {
-                    item {
-                        Spacer(Modifier.height(6.dp))
-                    }
-                    items(uiState.searchResults, key = { it.uid }, contentType = { "group" }) { group ->
-                        val expanded = expandedSearchUids.value.contains(group.uid)
-                        AnimatedVisibility(
-                            visible = uiState.searchResults.isNotEmpty(),
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
-                        ) {
-                            Column {
-                                GroupItem(
-                                    group = group,
-                                    onToggleExpand = {
-                                        if (group.apps.size > 1) {
-                                            expandedSearchUids.value =
-                                                if (expanded) expandedSearchUids.value - group.uid else expandedSearchUids.value + group.uid
-                                        }
-                                    },
-                                ) {
-                                    actions.onOpenProfile(group)
-                                }
-                                AnimatedVisibility(
-                                    visible = expanded && group.apps.size > 1,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut()
-                                ) {
-                                    Column {
-                                        group.apps.forEach { app ->
-                                            SimpleAppItem(
-                                                app = app,
-                                                matched = group.matchedIdentifiers.contains(app.displayIdentifier),
-                                            )
-                                        }
-                                        Spacer(Modifier.height(6.dp))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        Spacer(Modifier.height(maxOf(bottomInnerPadding, imeBottomPadding)))
-                    }
-                }
-            }
-        },
-        contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
-    ) { innerPadding ->
-        val layoutDirection = LocalLayoutDirection.current
-        val lazyListState = rememberLazyListState()
-        searchStatus.SearchBox {
-            // 自增计数用于“手动刷新也回到顶部”，与数据内容变化区分开
+                    },
+                    scrollBehavior = scrollBehavior,
+                    isContentScrolled = overlap.value,
+                    backgroundAlpha = { if (overlap.value) 1f else 0f },
+                )
+            },
+            popupHost = {},
+            contentWindowInsets = miuixPageHorizontalInsets()
+        ) { innerPadding ->
+            val contentPadding = innerPadding.verticalOnly().withContentPadding(extraTop = 6.dp)
             val refreshTick = remember { mutableIntStateOf(0) }
             val latestGroupedApps = rememberUpdatedState(uiState.groupedApps)
             val latestRefreshing = rememberUpdatedState(uiState.isRefreshing)
@@ -429,9 +225,10 @@ fun SuperUserPagerMiuix(
                 stringResource(R.string.refresh_complete),
             )
 
-            // 主列表的展开状态与搜索列表相互独立，避免互相影响
             val expandedUids = remember { mutableStateOf(setOf<Int>()) }
             PullToRefresh(
+                modifier = (if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                    .padding(innerPadding.horizontalOnly()),
                 isRefreshing = uiState.isRefreshing,
                 pullToRefreshState = pullToRefreshState,
                 onRefresh = {
@@ -439,44 +236,90 @@ fun SuperUserPagerMiuix(
                     refreshTick.intValue++
                 },
                 refreshTexts = refreshTexts,
-                contentPadding = PaddingValues(
-                    top = innerPadding.calculateTopPadding() + 6.dp,
-                    start = innerPadding.calculateStartPadding(layoutDirection),
-                    end = innerPadding.calculateEndPadding(layoutDirection)
-                ),
+                contentPadding = contentPadding,
             ) {
-                // 列表内容作为模糊层采样源，滚动时顶栏模糊同步变化
-                Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+                LazyColumn(
+                    state = lazyListState,
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .scrollEndHaptic()
+                        .overScrollTopAppBar(scrollBehavior)
+                        .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    contentPadding = contentPadding,
+                    overscrollEffect = null,
+                ) {
+                    items(uiState.groupedApps, key = { it.uid }, contentType = { "group" }) { group ->
+                        val expanded = expandedUids.value.contains(group.uid)
+                        Column {
+                            GroupItem(
+                                group = group,
+                                onToggleExpand = {
+                                    if (group.apps.size > 1) {
+                                        expandedUids.value =
+                                            if (expanded) expandedUids.value - group.uid else expandedUids.value + group.uid
+                                    }
+                                }
+                            ) {
+                                actions.onOpenProfile(group)
+                            }
+                            AnimatedVisibility(
+                                visible = expanded && group.apps.size > 1,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut()
+                            ) {
+                                Column {
+                                    group.apps.forEach { app ->
+                                        SimpleAppItem(app = app)
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                }
+                            }
+                        }
+                    }
+                    item {
+                        Spacer(Modifier.height(bottomInnerPadding))
+                    }
+                }
+            }
+        }
+
+        val expandedSearchUids = remember { mutableStateOf(setOf<Int>()) }
+        LaunchedEffect(uiState.searchResults) {
+            expandedSearchUids.value = uiState.searchResults
+                .filter { it.apps.size > 1 }
+                .map { it.uid }
+                .toSet()
+        }
+        searchStatus.SearchPager(
+            onSearchStatusChange = actions.onSearchStatusChange,
+            defaultResult = { searchListState, searchPadding ->
+                if (uiState.recentlyInstalledResults.isNotEmpty()) {
                     LazyColumn(
-                        state = lazyListState,
-                        modifier = Modifier
-                            .fillMaxHeight()
-                            .scrollEndHaptic()
-                            .overScrollVertical()
-                            .nestedScroll(scrollBehavior.nestedScrollConnection),
-                        contentPadding = PaddingValues(
-                            top = innerPadding.calculateTopPadding() + 6.dp,
-                            start = innerPadding.calculateStartPadding(layoutDirection),
-                            end = innerPadding.calculateEndPadding(layoutDirection)
-                        ),
+                        state = searchListState,
+                        contentPadding = searchPadding,
                         overscrollEffect = null,
+                        modifier = Modifier.fillMaxSize(),
                     ) {
-                        items(uiState.groupedApps, key = { it.uid }, contentType = { "group" }) { group ->
-                            val expanded = expandedUids.value.contains(group.uid)
+                        item {
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = stringResource(R.string.recently_installed),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = colorScheme.onSurfaceVariantSummary,
+                                modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                            )
+                        }
+                        items(uiState.recentlyInstalledResults, key = { it.uid }, contentType = { "recent-group" }) { group ->
                             Column {
                                 GroupItem(
                                     group = group,
-                                    onToggleExpand = {
-                                        if (group.apps.size > 1) {
-                                            expandedUids.value =
-                                                if (expanded) expandedUids.value - group.uid else expandedUids.value + group.uid
-                                        }
-                                    }
+                                    onToggleExpand = {},
                                 ) {
                                     actions.onOpenProfile(group)
                                 }
                                 AnimatedVisibility(
-                                    visible = expanded && group.apps.size > 1,
+                                    visible = group.apps.size > 1,
                                     enter = expandVertically() + fadeIn(),
                                     exit = shrinkVertically() + fadeOut()
                                 ) {
@@ -489,8 +332,53 @@ fun SuperUserPagerMiuix(
                                 }
                             }
                         }
-                        item {
-                            Spacer(Modifier.height(bottomInnerPadding))
+                    }
+                }
+            },
+        ) { searchListState, searchPadding ->
+            LazyColumn(
+                state = searchListState,
+                contentPadding = searchPadding,
+                overscrollEffect = null,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item {
+                    Spacer(Modifier.height(6.dp))
+                }
+                items(uiState.searchResults, key = { it.uid }, contentType = { "group" }) { group ->
+                    val expanded = expandedSearchUids.value.contains(group.uid)
+                    AnimatedVisibility(
+                        visible = uiState.searchResults.isNotEmpty(),
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically()
+                    ) {
+                        Column {
+                            GroupItem(
+                                group = group,
+                                onToggleExpand = {
+                                    if (group.apps.size > 1) {
+                                        expandedSearchUids.value =
+                                            if (expanded) expandedSearchUids.value - group.uid else expandedSearchUids.value + group.uid
+                                    }
+                                },
+                            ) {
+                                actions.onOpenProfile(group)
+                            }
+                            AnimatedVisibility(
+                                visible = expanded && group.apps.size > 1,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut()
+                            ) {
+                                Column {
+                                    group.apps.forEach { app ->
+                                        SimpleAppItem(
+                                            app = app,
+                                            matched = group.matchedIdentifiers.contains(app.displayIdentifier),
+                                        )
+                                    }
+                                    Spacer(Modifier.height(6.dp))
+                                }
+                            }
                         }
                     }
                 }
@@ -499,7 +387,6 @@ fun SuperUserPagerMiuix(
     }
 }
 
-/** 分组内单应用行；左侧竖条颜色区分搜索命中项与普通项。 */
 @Composable
 private fun SimpleAppItem(
     app: AppInfo,
@@ -537,10 +424,6 @@ private fun SimpleAppItem(
     }
 }
 
-/**
- * Miuix 风格 UID 分组卡片：点击进入授权详情，长按展开同 UID 的其他应用。
- * UMOUNT 标签在深浅色主题下需要不同灰度才能保证对比度。
- */
 @Composable
 private fun GroupItem(
     group: GroupedApps,
@@ -555,7 +438,6 @@ private fun GroupItem(
     val rootFg = colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
     val unmountFg = if (isInDarkTheme) Color.Black.copy(alpha = 0.4f) else Color.White.copy(alpha = 0.8f)
 
-    // UID 中的 userId 偏移用于标识工作资料/多用户应用
     val userId = group.uid / 100000
     val tags = remember(group.anyAllowSu, group.shouldUmount, group.anyCustom, userId) {
         buildList {
@@ -634,7 +516,7 @@ private fun GroupItem(
                     }
                     .padding(start = 8.dp)
                     .size(width = 10.dp, height = 16.dp),
-                imageVector = MiuixIcons.Basic.ArrowRight,
+                imageVector = MiuixIcons.Symbol.ChevronForward.toImageVector(),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(colorScheme.onSurfaceVariantActions),
             )

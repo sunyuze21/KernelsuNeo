@@ -15,6 +15,7 @@ interface SettingsRepository {
     var themeMode: Int
     /** 是否使用 Miuix 风格 Monet 取色。 */
     var miuixMonet: Boolean
+    var miuixPureBlack: Boolean
     /** Monet 主色种子；0 表示未指定。 */
     var keyColor: Int
     /** MaterialKolor 的配色风格名称。 */
@@ -31,8 +32,6 @@ interface SettingsRepository {
     var enableBlur: Boolean
     /** 是否使用悬浮底栏。 */
     var enableFloatingBottomBar: Boolean
-    /** 悬浮底栏是否启用模糊。 */
-    var enableFloatingBottomBarBlur: Boolean
     /** 是否在导航项上显示角标。 */
     var enableNavigationBadge: Boolean
     /** 侧边导航栏是否展开。 */

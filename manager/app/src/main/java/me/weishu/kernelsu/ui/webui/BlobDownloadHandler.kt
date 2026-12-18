@@ -8,6 +8,7 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
 import java.io.FilterInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
@@ -136,9 +137,17 @@ object BlobDownloadHandler {
 
     // 从注册表移除并尽力关闭流、删除临时文件；所有异常都吞掉，清理不能影响主流程。
     private fun closeDownload(downloadId: String) {
-        pendingDownloads.remove(downloadId)?.let { download ->
-            runCatching { download.outputStream.close() }
-            runCatching { download.tempFile.delete() }
+        val download = pendingDownloads.remove(downloadId) ?: return
+        try {
+            download.outputStream.close()
+        } catch (error: IOException) {
+            Log.w("BlobDownloadHandler", "Could not close temporary download", error)
+        } finally {
+            try {
+                if (!download.tempFile.delete()) Log.w("BlobDownloadHandler", "Could not delete temporary download")
+            } catch (error: SecurityException) {
+                Log.w("BlobDownloadHandler", "Could not delete temporary download", error)
+            }
         }
     }
 
@@ -174,8 +183,13 @@ object BlobDownloadHandler {
     ) : FilterInputStream(input) {
         // 关闭底层流后触发清理，确保临时文件随响应结束删除。
         override fun close() {
-            runCatching { super.close() }
-            onClose()
+            try {
+                super.close()
+            } catch (error: IOException) {
+                Log.w("BlobDownloadHandler", "Could not close download response", error)
+            } finally {
+                onClose()
+            }
         }
     }
 }

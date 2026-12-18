@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -17,6 +19,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -25,15 +29,12 @@ import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.component.material.ExpressiveDialog
-import top.yukonga.miuix.kmp.basic.ButtonDefaults
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
-import top.yukonga.miuix.kmp.window.WindowDialog
+import me.weishu.kernelsu.ui.component.moveFocusOnTab
+import top.yukonga.miuix.kmp.glass.GlassDialogButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
-/**
- * 下载地址输入框入口，按当前 UI 模式分派到 Miuix/Material 实现。
- * [onConfirm] 只会在 URL 通过 [isValidUrl] 校验后触发。
- */
 @Composable
 fun DownloadDialog(
     show: Boolean,
@@ -46,10 +47,6 @@ fun DownloadDialog(
     }
 }
 
-/**
- * Material 版下载对话框。URL 用 remember 保存，对话框关闭后（不进入组合）自然清空，
- * 避免下次打开残留上次输入。
- */
 @Composable
 private fun DownloadDialogMaterial(
     show: Boolean,
@@ -58,7 +55,6 @@ private fun DownloadDialogMaterial(
 ) {
     if (!show) return
 
-    // 输入内容由对话框自身管理，父级只需拿到最终确认的 URL
     var url by remember { mutableStateOf("") }
     ExpressiveDialog(
         onDismissRequest = onDismiss,
@@ -69,14 +65,12 @@ private fun DownloadDialogMaterial(
                 onValueChange = { url = it },
                 placeholder = { Text(stringResource(R.string.download_dialog_msg)) },
                 singleLine = true,
-                // 弹出 URL 键盘，减少用户输入负担
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth()
             )
         },
         confirmButton = {
             TextButton(
-                // 未通过校验时禁用确认，避免把非法链接传入下载流程
                 enabled = isValidUrl(url.trim()),
                 onClick = { onConfirm(url.trim()) }
             ) {
@@ -91,56 +85,70 @@ private fun DownloadDialogMaterial(
     )
 }
 
-/**
- * Miuix 版下载对话框，行为与 Material 版一致，仅控件风格不同。
- */
 @Composable
 private fun DownloadDialogMiuix(
     show: Boolean,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    // 每次进入组合新建状态，关闭后自动丢弃
-    var url by remember { mutableStateOf("") }
-    WindowDialog(
+    val url = remember { TextFieldState() }
+    val validUrl = isValidUrl(url.text.toString().trim())
+    val urlFocus = remember { FocusRequester() }
+    val cancelFocus = remember { FocusRequester() }
+    val confirmFocus = remember { FocusRequester() }
+    var acceptingActions by remember(show) { mutableStateOf(show) }
+    val finish: (() -> Unit) -> Unit = { action ->
+        if (acceptingActions) {
+            acceptingActions = false
+            action()
+        }
+    }
+    val dismiss = { finish(onDismiss) }
+    ModalGlassDialog(
+        initialFocus = cancelFocus,
+        firstFocus = urlFocus,
+        lastFocus = if (validUrl) confirmFocus else cancelFocus,
         show = show,
         title = stringResource(R.string.download_dialog_title),
-        onDismissRequest = onDismiss,
+        onDismissRequest = dismiss,
         content = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                TextField(
-                    value = url,
-                    onValueChange = { url = it },
+                GlassTextField(
+                    state = url,
                     label = stringResource(R.string.download_dialog_msg),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth().focusRequester(urlFocus).moveFocusOnTab(),
+                    lineLimits = TextFieldLineLimits.SingleLine,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    readOnly = !show || !acceptingActions,
                 )
                 Row(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.padding(top = 12.dp)
                 ) {
-                    TextButton(
-                        text = stringResource(android.R.string.cancel),
-                        onClick = onDismiss,
-                        modifier = Modifier.weight(1f)
-                    )
+                    GlassDialogButton(
+                        onClick = dismiss,
+                        modifier = Modifier.weight(1f).dialogActionFocus(cancelFocus),
+                    ) {
+                        Text(stringResource(android.R.string.cancel), style = MiuixTheme.textStyles.button)
+                    }
                     Spacer(Modifier.width(20.dp))
-                    TextButton(
-                        text = stringResource(android.R.string.ok),
-                        enabled = isValidUrl(url.trim()),
-                        onClick = { onConfirm(url.trim()) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.textButtonColorsPrimary()
-                    )
+                    GlassDialogButton(
+                        enabled = validUrl,
+                        onClick = {
+                            val enteredUrl = url.text.toString().trim()
+                            if (isValidUrl(enteredUrl)) finish { onConfirm(enteredUrl) }
+                        },
+                        modifier = Modifier.weight(1f).dialogActionFocus(confirmFocus, enabled = validUrl),
+                        role = GlassDialogButtonRole.Primary,
+                    ) {
+                        Text(stringResource(android.R.string.ok), style = MiuixTheme.textStyles.button)
+                    }
                 }
             }
         }
     )
 }
 
-/**
- * 校验下载地址：必须是 https 且同时具备 host 与 path。
- * 限制 https 是为了防止明文传输模块包，path 非空则排除仅有域名的无效链接。
- */
 private fun isValidUrl(url: String): Boolean {
     if (url.isEmpty()) return false
     val uri = url.toUri()

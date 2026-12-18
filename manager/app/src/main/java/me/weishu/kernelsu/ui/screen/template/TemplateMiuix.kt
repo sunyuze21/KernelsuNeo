@@ -3,24 +3,19 @@ package me.weishu.kernelsu.ui.screen.template
 import android.annotation.SuppressLint
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.calculateEndPadding
-import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.captionBar
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
@@ -32,7 +27,6 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Fingerprint
 import androidx.compose.material.icons.outlined.Group
@@ -47,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -62,20 +55,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.model.TemplateInfo
-import me.weishu.kernelsu.ui.component.ListPopupDefaults
-import me.weishu.kernelsu.ui.component.miuix.DropdownItem
+import me.weishu.kernelsu.ui.component.miuix.GlassMenuButton
+import me.weishu.kernelsu.ui.component.miuix.GlassMenuItem
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
+import me.weishu.kernelsu.ui.util.horizontalOnly
+import me.weishu.kernelsu.ui.util.overScrollTopAppBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
+import me.weishu.kernelsu.ui.util.shouldShowSplitPane
+import me.weishu.kernelsu.ui.util.verticalOnly
+import me.weishu.kernelsu.ui.util.withContentPadding
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -83,26 +76,24 @@ import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TopAppBar
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassFloatingActionButton
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Back
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.overlay.OverlayListPopup
+import top.yukonga.miuix.kmp.icon.symbol.ChevronBackward
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
-import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 
 /**
  * @author weishu
  * @date 2023/10/20.
- *
- * 模板列表的 Miuix 实现：用法与 Material 版一致，但下拉刷新和悬浮按钮
- * 由 Miuix 组件实现。滚动时通过自定义 NestedScrollConnection 控制 FAB 显隐。
  */
 @SuppressLint("LocalContextGetResourceValueCall")
 @Composable
@@ -115,13 +106,10 @@ fun AppProfileTemplateScreenMiuix(
 
     val listState = rememberLazyListState()
     var fabVisible by remember { mutableStateOf(true) }
-    // 累积滚动距离，超过阈值才切换 FAB 显隐，避免快速滑动时闪烁。
     var scrollDistance by remember { mutableFloatStateOf(0f) }
     val nestedScrollConnection = remember {
         object : NestedScrollConnection {
-            // 只观察向上滚动，不消费事件，返回 Offset.Zero 交回给列表处理。
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // 已滚到底部时不隐藏 FAB，否则用户无法点击“新建”。
                 val isScrolledToEnd =
                     (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index == listState.layoutInfo.totalItemsCount - 1
                             && (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.size
@@ -146,10 +134,7 @@ fun AppProfileTemplateScreenMiuix(
         animationSpec = tween(durationMillis = 350)
     )
     val enableBlur = LocalEnableBlur.current
-    // 模糊不可用时使用不透明 surface；backdrop 与 barColor 必须成对使用。
     val backdrop = rememberBlurBackdrop(enableBlur)
-    val blurActive = backdrop != null
-    val barColor = if (blurActive) Color.Transparent else colorScheme.surface
 
     Scaffold(
         topBar = {
@@ -159,13 +144,11 @@ fun AppProfileTemplateScreenMiuix(
                 onExport = actions.onExport,
                 scrollBehavior = scrollBehavior,
                 backdrop = backdrop,
-                barColor = barColor,
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
-                containerColor = colorScheme.primary,
-                shadowElevation = 0.dp,
+            GlassFloatingActionButton(
+                backdrop = backdrop,
                 onClick = actions.onCreateTemplate,
                 modifier = Modifier
                     .offset {
@@ -175,13 +158,12 @@ fun AppProfileTemplateScreenMiuix(
                         bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() +
                                 WindowInsets.captionBar.asPaddingValues().calculateBottomPadding() + 20.dp,
                         end = 20.dp
-                    )
-                    .border(0.05.dp, colorScheme.outline.copy(alpha = 0.5f), CircleShape),
+                    ),
                 content = {
                     Icon(
                         Icons.Rounded.Add,
                         null,
-                        Modifier.size(40.dp),
+                        Modifier.size(28.dp),
                         tint = colorScheme.onPrimary
                     )
                 },
@@ -196,65 +178,33 @@ fun AppProfileTemplateScreenMiuix(
         },
         contentWindowInsets = WindowInsets.systemBars.add(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
     ) { innerPadding ->
-        if (state.templateList.isEmpty() && !state.isRefreshing) {
-            val layoutDirection = LocalLayoutDirection.current
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(
-                        start = innerPadding.calculateStartPadding(layoutDirection),
-                        end = innerPadding.calculateEndPadding(layoutDirection),
-                        bottom = innerPadding.calculateBottomPadding(),
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                if (state.offline) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(text = stringResource(R.string.network_offline), color = colorScheme.onSurfaceVariantSummary, fontSize = 16.sp)
-                        Spacer(Modifier.height(12.dp))
-                        TextButton(
-                            modifier = Modifier
-                                .padding(horizontal = 24.dp)
-                                .fillMaxWidth(),
-                            text = stringResource(R.string.network_retry),
-                            onClick = { actions.onRefresh(false) },
-                        )
-                    }
-                } else {
-                    InfiniteProgressIndicator()
-                }
-            }
-        }
         val pullToRefreshState = rememberPullToRefreshState()
-        // 下拉刷新的四个阶段文案，需按顺序对应组件的状态机。
         val refreshTexts = listOf(
             stringResource(R.string.refresh_pulling),
             stringResource(R.string.refresh_release),
             stringResource(R.string.refresh_refresh),
             stringResource(R.string.refresh_complete),
         )
-        val layoutDirection = LocalLayoutDirection.current
+        val verticalPadding = innerPadding.verticalOnly()
         PullToRefresh(
+            modifier = (if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+                .padding(innerPadding.horizontalOnly()),
             isRefreshing = state.isRefreshing,
             pullToRefreshState = pullToRefreshState,
             onRefresh = { actions.onRefresh(true) },
             refreshTexts = refreshTexts,
-            contentPadding = PaddingValues(
-                top = innerPadding.calculateTopPadding() + 12.dp,
-                start = innerPadding.calculateStartPadding(layoutDirection),
-                end = innerPadding.calculateEndPadding(layoutDirection)
-            ),
+            contentPadding = verticalPadding.withContentPadding(extraTop = 12.dp),
         ) {
-            Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            Box {
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxHeight()
                         .scrollEndHaptic()
-                        .overScrollVertical()
+                        .overScrollTopAppBar(scrollBehavior)
                         .nestedScroll(nestedScrollConnection)
                         .nestedScroll(scrollBehavior.nestedScrollConnection)
                         .padding(horizontal = 12.dp),
-                    contentPadding = innerPadding,
+                    contentPadding = verticalPadding,
                     overscrollEffect = null
                 ) {
                     item {
@@ -275,12 +225,35 @@ fun AppProfileTemplateScreenMiuix(
                         )
                     }
                 }
+                if (state.templateList.isEmpty() && !state.isRefreshing) {
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .padding(bottom = verticalPadding.calculateBottomPadding()),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (state.offline) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(text = stringResource(R.string.network_offline), color = colorScheme.onSurfaceVariantSummary, fontSize = 16.sp)
+                                Spacer(Modifier.height(12.dp))
+                                TextButton(
+                                    modifier = Modifier
+                                        .padding(horizontal = 24.dp)
+                                        .fillMaxWidth(),
+                                    text = stringResource(R.string.network_retry),
+                                    onClick = { actions.onRefresh(false) },
+                                )
+                            }
+                        } else {
+                            InfiniteProgressIndicator()
+                        }
+                    }
+                }
             }
         }
     }
 }
 
-/** 单个模板卡片：名称、来源标记、作者、描述与 UID/GID/上下文信息。 */
 @Composable
 private fun TemplateItem(
     template: TemplateInfo,
@@ -366,7 +339,6 @@ private fun TemplateItem(
     }
 }
 
-/** 信息标签：图标加短文本，用于 UID/GID/上下文等只读元数据。 */
 @Composable
 private fun InfoChip(icon: ImageVector, text: String) {
     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -386,7 +358,6 @@ private fun InfoChip(icon: ImageVector, text: String) {
     }
 }
 
-/** Miuix 顶栏：返回、标题与导入/导出弹窗，模糊背景由 [backdrop]/[barColor] 控制。 */
 @Composable
 private fun TopBar(
     onBack: () -> Unit,
@@ -394,73 +365,43 @@ private fun TopBar(
     onExport: () -> Unit = {},
     scrollBehavior: ScrollBehavior,
     backdrop: LayerBackdrop?,
-    barColor: Color,
 ) {
-    BlurredBar(backdrop) {
-        TopAppBar(
-            color = barColor,
-            title = stringResource(R.string.settings_profile_template),
-            navigationIcon = {
-                IconButton(
-                    onClick = onBack
-                ) {
-                    val layoutDirection = LocalLayoutDirection.current
-                    Icon(
-                        modifier = Modifier.graphicsLayer {
-                            if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                        },
-                        imageVector = MiuixIcons.Back,
-                        contentDescription = null,
-                        tint = colorScheme.onBackground
-                    )
-                }
-            },
-            actions = {
-                // 弹窗状态只属于顶栏，且需在重组间保持，因此用 remember 包裹。
-                val showTopPopup = remember { mutableStateOf(false) }
-                OverlayListPopup(
-                    show = showTopPopup.value,
-                    popupPositionProvider = ListPopupDefaults.MenuPositionProvider,
-                    alignment = PopupPositionProvider.Align.TopEnd,
-                    onDismissRequest = {
-                        showTopPopup.value = false
+    GlassTopAppBar(
+        expandable = !shouldShowSplitPane(),
+        backdrop = backdrop,
+        progressiveBlur = true,
+        title = stringResource(R.string.settings_profile_template),
+        navigationIcon = {
+            GlassIconButton(
+                onClick = onBack
+            ) {
+                val layoutDirection = LocalLayoutDirection.current
+                Icon(
+                    modifier = Modifier.size(28.dp).graphicsLayer {
+                        if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                     },
-                    content = {
-                        ListPopupColumn {
-                            val items = listOf(
-                                stringResource(id = R.string.app_profile_import_from_clipboard),
-                                stringResource(id = R.string.app_profile_export_to_clipboard)
-                            )
-                            items.forEachIndexed { index, text ->
-                                DropdownItem(
-                                    text = text,
-                                    optionSize = items.size,
-                                    index = index,
-                                    onSelectedIndexChange = { selectedIndex ->
-                                        if (selectedIndex == 0) {
-                                            onImport()
-                                        } else {
-                                            onExport()
-                                        }
-                                        showTopPopup.value = false
-                                    }
-                                )
-                            }
-                        }
-                    }
+                    imageVector = MiuixIcons.Symbol.ChevronBackward.toImageVector(),
+                    contentDescription = null,
+                    tint = colorScheme.onBackground
                 )
-                IconButton(
-                    onClick = { showTopPopup.value = true },
-                    holdDownState = showTopPopup.value
-                ) {
-                    Icon(
-                        imageVector = MiuixIcons.Copy,
-                        contentDescription = stringResource(id = R.string.app_profile_import_export),
-                        tint = colorScheme.onBackground
-                    )
+            }
+        },
+        actions = {
+            GlassMenuButton(
+                icon = MiuixIcons.Symbol.Copy.toImageVector(),
+                contentDescription = stringResource(R.string.app_profile_import_export),
+                tint = colorScheme.onBackground,
+            ) { dismiss ->
+                GlassMenuItem(stringResource(R.string.app_profile_import_from_clipboard)) {
+                    onImport()
+                    dismiss()
                 }
-            },
-            scrollBehavior = scrollBehavior
-        )
-    }
+                GlassMenuItem(stringResource(R.string.app_profile_export_to_clipboard)) {
+                    onExport()
+                    dismiss()
+                }
+            }
+        },
+        scrollBehavior = scrollBehavior
+    )
 }

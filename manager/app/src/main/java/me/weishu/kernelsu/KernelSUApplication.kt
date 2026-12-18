@@ -5,12 +5,14 @@ import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.os.UserManager
 import android.system.Os
+import android.util.Log
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ui.viewmodel.SuperUserViewModel
 import okhttp3.Cache
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import java.io.File
@@ -31,17 +33,22 @@ class KernelSUApplication : Application(), ViewModelStoreOwner {
          * 副作用：会修改传入的 [appInfo]；调用前需已通过 HiddenApiBypass 放开该方法的限制。
          */
         fun setEnableOnBackInvokedCallback(appInfo: ApplicationInfo, enable: Boolean) {
-            runCatching {
+            try {
                 val applicationInfoClass = ApplicationInfo::class.java
                 val method = applicationInfoClass.getDeclaredMethod("setEnableOnBackInvokedCallback", Boolean::class.javaPrimitiveType)
                 method.isAccessible = true
                 method.invoke(appInfo, enable)
+            } catch (error: ReflectiveOperationException) {
+                Log.w("KernelSUApplication", "Could not configure predictive back", error)
             }
         }
     }
 
     /** 进程级 OkHttp 客户端，带 10MB 磁盘缓存并统一附加 UA / 语言头，供仓库层共享连接池。 */
     lateinit var okhttpClient: OkHttpClient
+    val updateHttpClient: OkHttpClient by lazy {
+        okhttpClient.newBuilder().dispatcher(Dispatcher()).build()
+    }
     private val appViewModelStore by lazy { ViewModelStore() }
 
     /**

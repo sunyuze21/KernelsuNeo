@@ -843,6 +843,10 @@ fn install_module_to_system(zip: &str) -> Result<String> {
 
 pub fn install_module(zip: &str) -> Result<()> {
     ksucalls::ensure_uapi_version_matched()?;
+    ensure!(
+        !is_safe_mode(),
+        "Module installation is disabled in safe mode"
+    );
 
     // 模块签名校验需要显式开启；未开启时保持上游的安装流程。
     if Path::new(INTEGRITY_CHECK_PATH).exists() {

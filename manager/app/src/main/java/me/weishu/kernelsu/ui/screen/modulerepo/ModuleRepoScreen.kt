@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,10 +27,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.data.model.RepoRelease
 import me.weishu.kernelsu.data.registry.DownloadVerificationException
@@ -40,12 +45,15 @@ import me.weishu.kernelsu.data.script.ScriptRunRecord
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
+import me.weishu.kernelsu.ui.component.svg.SvgInput
+import me.weishu.kernelsu.ui.component.svg.renderSvg
 import me.weishu.kernelsu.ui.navigation3.LocalNavigator
 import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.screen.flash.FlashIt
 import me.weishu.kernelsu.ui.screen.scriptrun.ScriptRunArg
 import me.weishu.kernelsu.ui.util.DownloadManager
 import me.weishu.kernelsu.ui.util.download
+import me.weishu.kernelsu.ui.util.readBody
 import me.weishu.kernelsu.ui.viewmodel.ModuleRepoDetailViewModel
 import me.weishu.kernelsu.ui.viewmodel.ModuleRepoViewModel
 import me.weishu.kernelsu.ui.viewmodel.ModuleViewModel
@@ -53,26 +61,22 @@ import okhttp3.Request
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-/** 仓库列表页入口：合并仓库数据与本地已装版本，再按主题分发到两套 UI。 */
 @Composable
-fun ModuleRepoScreen() {
+fun ModuleRepoScreen(installedVm: ModuleViewModel) {
     val navigator = LocalNavigator.current
     val viewModel = viewModel<ModuleRepoViewModel>()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val installedVm = viewModel<ModuleViewModel>()
     val installedUiState by installedVm.uiState.collectAsStateWithLifecycle()
 
-    // 只在首次进入时拉取，避免每次重组重复请求；ViewModel 负责后续缓存与刷新
     LaunchedEffect(Unit) {
         if (uiState.modules.isEmpty()) {
             viewModel.refresh()
         }
-        if (installedUiState.moduleList.isEmpty()) {
-            installedVm.fetchModuleList()
+        if (!installedUiState.hasLoaded && !installedUiState.isRefreshing) {
+            installedVm.fetchModuleList(updateCheck = ModuleViewModel.UpdateCheck.Skip)
         }
     }
 
-    // 只依赖已装模块，版本号变化时才重新构建映射，减少无谓重组
     val installedVersions = remember(installedUiState.modules) {
         installedUiState.modules.associate { it.id to it.versionCode }
     }
@@ -86,7 +90,6 @@ fun ModuleRepoScreen() {
         onSearchStatusChange = viewModel::updateSearchStatus,
         onSetSortOrder = viewModel::setSortOrder,
         onOpenRepoDetail = { module ->
-            // 详情页需要 Parcelable 参数，这里把列表项拍平成 RepoModuleArg
             val args = RepoModuleArg(
                 moduleId = module.moduleId,
                 moduleName = module.moduleName,
@@ -108,21 +111,17 @@ fun ModuleRepoScreen() {
     }
 }
 
-/** 仓库详情页：加载详情、对比已装版本，并处理下载后的安装/运行分流。 */
 @Composable
-fun ModuleRepoDetailScreen(module: RepoModuleArg) {
+fun ModuleRepoDetailScreen(module: RepoModuleArg, installedVm: ModuleViewModel) {
     val navigator = LocalNavigator.current
     val uriHandler = LocalUriHandler.current
-    // 以模块 id 作为 ViewModel key，保证不同模块详情互不复用状态
     val detailVm = viewModel<ModuleRepoDetailViewModel>(key = "module-repo-detail-${module.moduleId}")
     val detailState by detailVm.state.collectAsStateWithLifecycle()
-    val installedVm = viewModel<ModuleViewModel>()
     val installedUiState by installedVm.uiState.collectAsStateWithLifecycle()
 
-    // 切换到其他模块时重新加载详情；已装列表为空则补拉一次用于版本对比
     LaunchedEffect(module.moduleId) {
-        if (installedUiState.modules.isEmpty()) {
-            installedVm.fetchModuleList()
+        if (!installedUiState.hasLoaded && !installedUiState.isRefreshing) {
+            installedVm.fetchModuleList(updateCheck = ModuleViewModel.UpdateCheck.Skip)
         }
         detailVm.load(module.moduleId)
     }
@@ -146,6 +145,7 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
         notInIndex = detailState.notInIndex,
         loadFailed = detailState.loadFailed,
         installedVersionCode = installedVersionCode,
+        moduleInstallAllowed = !Natives.isSafeMode && !installedUiState.magiskInstalled,
     )
     // Only web links leave the app; registry documents are validated, this is defence in depth.
     val openUrl: (String) -> Unit = { url -> if (RegistryUrls.isWebUrl(url)) uriHandler.openUri(url) }
@@ -154,7 +154,6 @@ fun ModuleRepoDetailScreen(module: RepoModuleArg) {
         onOpenWebUrl = { state.webUrl.takeIf { it.isNotEmpty() }?.let(openUrl) },
         onOpenUrl = openUrl,
         onInstallModule = { uri ->
-            // 脚本走运行页；普通模块进入刷写流程，由刷写页负责最终安装与热安装判断
             if (state.isScript) {
                 val name = state.detail?.module?.moduleName ?: module.moduleName
                 navigator.push(Route.ScriptRun(ScriptRunArg(uri, registryId = module.moduleId, displayName = name)))
@@ -179,7 +178,6 @@ class ReleaseDownloadHandle(private val sha256: String, downloadedUri: Uri?) {
     var downloadedUri by mutableStateOf(downloadedUri)
         private set
 
-    /** 记录下载结果；校验通过的 uri 会写入进程级缓存，供返回详情页后直接安装。 */
     fun setDownloaded(uri: Uri?) {
         downloadedUri = uri
         if (uri != null) verifiedDownloads[sha256] = uri else verifiedDownloads.remove(sha256)
@@ -192,7 +190,6 @@ class ReleaseDownloadHandle(private val sha256: String, downloadedUri: Uri?) {
  */
 private val verifiedDownloads = ConcurrentHashMap<String, Uri>()
 
-/** 按 zipUrl 与 sha256 记住下载句柄；同一发布版本复用时保留已下载结果。 */
 @Composable
 fun rememberReleaseDownload(release: RepoRelease): ReleaseDownloadHandle =
     remember(release.zipUrl, release.sha256) {
@@ -216,7 +213,6 @@ fun CoroutineScope.startReleaseDownload(context: Context, release: RepoRelease, 
                 handle.setDownloaded(uri)
             },
             onDownloading = { handle.isDownloading = true },
-            // 进度回调切回主线程更新状态，避免跨线程写 Compose 状态
             onProgress = { p -> launch(Dispatchers.Main) { handle.progress = p } },
             expected = ExpectedFile(size = release.zipSize, sha256 = release.sha256),
             onFailed = { failed ->
@@ -227,7 +223,6 @@ fun CoroutineScope.startReleaseDownload(context: Context, release: RepoRelease, 
     }
 }
 
-/** 把下载失败原因翻译成用户可读文案；校验失败需明确指出文件名。 */
 fun downloadFailureMessage(context: Context, state: DownloadManager.DownloadState, fileName: String): String =
     when (state.verificationFailure) {
         DownloadVerificationException.Reason.URL_NOT_ALLOWED -> context.getString(R.string.module_repo_download_url_blocked)
@@ -237,7 +232,6 @@ fun downloadFailureMessage(context: Context, state: DownloadManager.DownloadStat
         null -> context.getString(R.string.download_failed_content, fileName)
     }
 
-/** 以 1024 进制格式化文件大小；固定 Locale.ROOT，避免小数点随语言变化。 */
 fun formatFileSize(size: Long): String = when {
     size >= 1024L * 1024L * 1024L -> String.format(Locale.ROOT, "%.1f GB", size / (1024f * 1024f * 1024f))
     size >= 1024L * 1024L -> String.format(Locale.ROOT, "%.1f MB", size / (1024f * 1024f))
@@ -249,48 +243,100 @@ fun formatFileSize(size: Long): String = when {
 fun shortHash(hash: String, head: Int = 12, tail: Int = 8): String =
     if (hash.length <= head + tail + 1) hash else hash.take(head) + "…" + hash.takeLast(tail)
 
-// 图标下载上限与解码尺寸限制，防止异常资源占用过多内存
 private const val MAX_ICON_BYTES = 512L * 1024
-/** 图标解码后的目标边长（像素），用于限制列表图标的内存占用。 */
 private const val ICON_DECODE_PX = 192
-// 进程级图标缓存，key 为内容寻址的 registry 资源地址
 private val iconCache = LruCache<String, ImageBitmap>(128)
 
-/** 只允许访问 registry 源、且不跟随重定向的 OkHttp 客户端，避免图标下载被劫持。 */
 private val iconClient by lazy {
     // Icons are content-hashed registry assets: no redirects, registry origin only.
     ksuApp.okhttpClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
 }
 
-/** 校验并下载 registry 图标；失败时返回 null，由调用方选择不渲染图标。 */
-private fun loadRegistryIcon(url: String): ImageBitmap? {
+private suspend fun loadRegistryIcon(url: String): ImageBitmap? {
     if (!RegistryUrls.isAllowedRestrictedResource(url, RegistryUrls.DEFAULT_BASE_URL)) return null
     return runCatching {
-        iconClient.newCall(Request.Builder().url(url).build()).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val source = resp.body.source()
-            // 先探测是否超限，避免把超大响应体读入内存
-            if (source.request(MAX_ICON_BYTES + 1)) return null
-            val bytes = source.readByteArray()
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-            var sample = 1
-            // Bound the larger side so very wide or tall images are downsampled too.
-            while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= ICON_DECODE_PX) sample *= 2
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
-                ?.asImageBitmap()
-        }
-    }.getOrNull()?.also { iconCache.put(url, it) }
+        val (bytes, svg) = iconClient.newCall(Request.Builder().url(url).build()).readBody { body ->
+            val source = body.source()
+            if (source.request(MAX_ICON_BYTES + 1)) return@readBody null
+            val type = body.contentType()
+            val svg = if (type?.type == "image") type.subtype == "svg+xml"
+            else Uri.parse(url).path.orEmpty().endsWith(".svg", ignoreCase = true)
+            source.readByteArray() to svg
+        } ?: return null
+        decodeRegistryIcon(bytes, svg)
+    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 }
 
-/** Module icon from the registry (raster formats only); renders nothing until/unless it loads. */
+internal fun decodeRegistryIcon(bytes: ByteArray, svg: Boolean): ImageBitmap? {
+    if (svg) {
+        val image = renderSvg(bytes, MAX_ICON_BYTES.toInt(), 8192, ICON_DECODE_PX, SvgInput.Readme)
+        if (image != null) return image.bitmap.asImageBitmap()
+    }
+    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    var sample = 1
+    // Bound the larger side so very wide or tall images are downsampled too.
+    while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= ICON_DECODE_PX) sample *= 2
+    return BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample })
+        ?.asImageBitmap()
+}
+
+internal class RepoIconLoader(
+    private val scope: CoroutineScope,
+    private val fetchIcon: suspend (String) -> ImageBitmap?,
+) {
+    private val inFlight = HashMap<String, Request>()
+
+    private inner class Request(url: String) {
+        var waiters = 0
+        val result = scope.async(start = CoroutineStart.LAZY) {
+            val bitmap = fetchIcon(url) ?: return@async null
+            synchronized(inFlight) {
+                if (inFlight[url] === this@Request) iconCache.put(url, bitmap)
+                bitmap
+            }
+        }
+    }
+
+    fun cached(url: String): ImageBitmap? = iconCache.get(url)
+
+    suspend fun load(url: String): ImageBitmap? {
+        val request = synchronized(inFlight) {
+            cached(url)?.let { return it }
+            val pending = inFlight[url]?.takeUnless { it.result.isCompleted } ?: Request(url).also {
+                inFlight[url] = it
+            }
+            pending.waiters++
+            pending
+        }
+        try {
+            return request.result.await()
+        } finally {
+            val cancelRequest = synchronized(inFlight) {
+                --request.waiters == 0 && inFlight.remove(url, request)
+            }
+            if (cancelRequest) request.result.cancel()
+        }
+    }
+}
+
 @Composable
-fun RepoModuleIcon(url: String?, modifier: Modifier = Modifier, size: Dp = 24.dp) {
+internal fun rememberRepoIconLoader(): RepoIconLoader {
+    // The screen owns shared requests, and each row keeps its request alive while awaiting it.
+    val scope = rememberCoroutineScope()
+    return remember(scope) {
+        RepoIconLoader(scope) { url -> withContext(Dispatchers.IO) { loadRegistryIcon(url) } }
+    }
+}
+
+/** Module icon from the registry; renders nothing until it loads. */
+@Composable
+internal fun RepoModuleIcon(loader: RepoIconLoader, url: String?, modifier: Modifier = Modifier, size: Dp = 24.dp) {
     if (url == null) return
-    // 先读缓存；未命中时在 IO 线程拉取，url 变化会取消旧请求
-    val bitmap by produceState(iconCache.get(url), url) {
-        if (value == null) value = withContext(Dispatchers.IO) { loadRegistryIcon(url) }
+    var bitmap by remember(loader, url) { mutableStateOf(loader.cached(url)) }
+    LaunchedEffect(loader, url) {
+        if (bitmap == null) bitmap = loader.load(url)
     }
     bitmap?.let {
         Image(
