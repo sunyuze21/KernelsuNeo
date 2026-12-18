@@ -1190,7 +1190,7 @@ def build_kernel(
             + " && llvm-strip -d kernelsu.ko"
         )
 
-        cmd_prefix: List[object] = [docker, "run", "--rm"]
+        cmd_prefix: List[object] = [docker, "run", "--rm", "--network", "none"]
         if hasattr(os, "getuid") and hasattr(os, "getgid"):
             # Keep build artifacts owned by the invoking user.
             cmd_prefix.extend(["--user", f"{os.getuid()}:{os.getgid()}"])
